@@ -682,25 +682,30 @@ app.post("/server/extract/url", async (c) => {
       }
     });
 
+    let title = url;
+    let description = '';
+    let imageUrl: string | undefined = undefined;
+
     if (!response.ok) {
-      throw new Error(`Failed to fetch URL: ${response.status}`);
+      console.warn(`Failed to fetch URL: ${response.status}. Falling back to analyzing URL string alone.`);
+      // Extract rough title from URL if possible
+      const urlParts = url.split('/');
+      title = urlParts[urlParts.length - 1].replace(/-/g, ' ') || url;
+    } else {
+      const html = await response.text();
+      
+      const titleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i);
+      title = titleMatch ? titleMatch[1].trim() : url;
+
+      const descMatch = html.match(/<meta[^>]*name=["']description["'][^>]*content=["']([^"']*)["'][^>]*>/i) || 
+                        html.match(/<meta[^>]*content=["']([^"']*)["'][^>]*name=["']description["'][^>]*>/i) ||
+                        html.match(/<meta[^>]*property=["']og:description["'][^>]*content=["']([^"']*)["'][^>]*>/i);
+      description = descMatch ? descMatch[1].trim() : '';
+
+      const imgMatch = html.match(/<meta[^>]*property=["']og:image["'][^>]*content=["']([^"']*)["'][^>]*>/i) ||
+                      html.match(/<meta[^>]*content=["']([^"']*)["'][^>]*property=["']og:image["'][^>]*>/i);
+      imageUrl = imgMatch ? imgMatch[1].trim() : undefined;
     }
-
-    const html = await response.text();
-    
-    // Basic regex extraction for title and description
-    const titleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i);
-    const title = titleMatch ? titleMatch[1].trim() : url;
-
-    // Remove any HTML tags from description just in case it catches multiline meta
-    const descMatch = html.match(/<meta[^>]*name=["']description["'][^>]*content=["']([^"']*)["'][^>]*>/i) || 
-                      html.match(/<meta[^>]*content=["']([^"']*)["'][^>]*name=["']description["'][^>]*>/i) ||
-                      html.match(/<meta[^>]*property=["']og:description["'][^>]*content=["']([^"']*)["'][^>]*>/i);
-    const description = descMatch ? descMatch[1].trim() : '';
-
-    const imgMatch = html.match(/<meta[^>]*property=["']og:image["'][^>]*content=["']([^"']*)["'][^>]*>/i) ||
-                    html.match(/<meta[^>]*content=["']([^"']*)["'][^>]*property=["']og:image["'][^>]*>/i);
-    const imageUrl = imgMatch ? imgMatch[1].trim() : undefined;
 
     const id = `manual-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
     const bookmark: Bookmark = {

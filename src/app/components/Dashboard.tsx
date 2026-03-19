@@ -9,8 +9,6 @@ import {
   Download,
   Linkedin,
   Instagram,
-  Layout,
-  Settings as SettingsIcon,
   TrendingUp,
   Tag,
   FolderOpen
@@ -361,15 +359,9 @@ export function Dashboard() {
             </div>
             <div className="flex items-center gap-2">
               <Link to="/categories">
-                <Button variant="outline" size="sm">
-                  <FolderOpen className="size-4 mr-2" />
-                  Categories
-                </Button>
-              </Link>
-              <Link to="/settings">
-                <Button variant="outline" size="sm">
-                  <SettingsIcon className="size-4 mr-2" />
-                  Settings
+                <Button variant="outline" size="sm" className="px-2 md:px-3">
+                  <FolderOpen className="size-4 md:mr-2" />
+                  <span className="hidden md:inline">Categories</span>
                 </Button>
               </Link>
             </div>
@@ -379,7 +371,7 @@ export function Dashboard() {
 
       <div className="container mx-auto px-4 py-6">
         {/* Stats Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mb-6">
           <Card>
             <CardHeader className="pb-2">
               <CardTitle className="text-sm font-medium text-muted-foreground">Total Bookmarks</CardTitle>
@@ -669,7 +661,53 @@ export function Dashboard() {
             </CardContent>
           </Card>
         ) : (
-          <div className="rounded-md border bg-card">
+          <>
+            <div className="grid grid-cols-1 gap-4 md:hidden p-4">
+              {bookmarks.map((bookmark) => (
+                <Card key={bookmark.id} className={selectedIds.has(bookmark.id) ? "border-primary" : ""}>
+                   <CardContent className="p-4">
+                     <div className="flex items-start gap-2 mb-2">
+                       <Checkbox 
+                         checked={selectedIds.has(bookmark.id)}
+                         onCheckedChange={() => toggleSelect(bookmark.id)}
+                         aria-label={`Select ${bookmark.title}`}
+                         className="mt-1"
+                       />
+                       <div className="flex-1">
+                         <div className="flex items-center gap-2 mb-1">
+                           {bookmark.source === 'linkedin' && <Linkedin className="size-4 text-blue-600" />}
+                           {bookmark.source === 'instagram' && <Instagram className="size-4 text-pink-600" />}
+                           {bookmark.source === 'manual' && <BookmarkIcon className="size-4 text-gray-600" />}
+                           <div className="font-semibold text-sm line-clamp-1">{bookmark.aiAnalysis?.position || bookmark.title}</div>
+                         </div>
+                         <div className="text-xs text-muted-foreground line-clamp-2 mb-2">
+                            {bookmark.aiAnalysis?.summary === 'AI analysis temporarily unavailable' ? bookmark.description : (bookmark.aiAnalysis?.summary || bookmark.description)}
+                         </div>
+                         {(bookmark.categories.length > 0 || (bookmark.aiAnalysis?.suggestedCategories?.length ?? 0) > 0) && (
+                           <div className="flex flex-wrap gap-1 mb-3">
+                             {(bookmark.categories.length > 0 ? bookmark.categories : (bookmark.aiAnalysis?.suggestedCategories || [])).slice(0, 3).map((cat, idx) => (
+                               <Badge key={idx} variant="secondary" className="text-[10px]">
+                                 {cat}
+                               </Badge>
+                             ))}
+                           </div>
+                         )}
+                         <div className="flex gap-2 w-full">
+                            <Button size="sm" variant="outline" className="flex-1" onClick={() => window.open(bookmark.url, '_blank')}>Visit</Button>
+                            {(!bookmark.aiAnalysis || bookmark.aiAnalysis.summary === 'AI analysis temporarily unavailable') && (
+                              <Button size="sm" variant="secondary" onClick={() => handleAnalyzeBookmark(bookmark.id)} disabled={analyzingIds.has(bookmark.id)}>
+                                {analyzingIds.has(bookmark.id) ? <div className="size-4 animate-spin rounded-full border-b-2 border-primary" /> : <Sparkles className="size-4" />}
+                              </Button>
+                            )}
+                            <Button size="sm" variant="destructive" onClick={() => handleDeleteBookmark(bookmark.id)}>Delete</Button>
+                         </div>
+                       </div>
+                     </div>
+                   </CardContent>
+                </Card>
+              ))}
+            </div>
+            <div className="hidden md:block rounded-md border bg-card">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -706,7 +744,7 @@ export function Dashboard() {
                     <TableCell className="max-w-[300px]">
                       <div className="font-semibold line-clamp-1">{bookmark.aiAnalysis?.position || bookmark.title}</div>
                       <div className="text-xs text-muted-foreground line-clamp-2 mt-1">
-                        {bookmark.aiAnalysis?.summary || bookmark.description}
+                        {bookmark.aiAnalysis?.summary === 'AI analysis temporarily unavailable' ? bookmark.description : (bookmark.aiAnalysis?.summary || bookmark.description)}
                       </div>
                     </TableCell>
                     <TableCell>
@@ -766,7 +804,8 @@ export function Dashboard() {
                 ))}
               </TableBody>
             </Table>
-          </div>
+            </div>
+          </>
         )}
       </div>
     </div>
