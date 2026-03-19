@@ -101,7 +101,13 @@ export function Dashboard() {
                   { inlineData: { mimeType, data: base64Data } }
                 ];
 
-                const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=AIzaSyDUWUIFwf5ZxJrQ3LyOgADtsC7aWdm-c0Y`, {
+                // Reference the env variable instead of exposing the raw key
+                const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
+                if (!apiKey) {
+                   toast.error('Local AI processing failed: Gemini API key is not configured in .env');
+                   return;
+                }
+                const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`, {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json' },
                   body: JSON.stringify({ contents: [{ parts }]})
