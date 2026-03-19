@@ -2,67 +2,77 @@
 
 :root {
   --font-size: 16px;
-  --background: #272822;         /* Sublime dark grey */
-  --foreground: #f8f8f2;         /* Sublime off-white text */
-  --card: #1e1f1c;               /* Slightly darker for panels */
-  --card-foreground: #f8f8f2;
-  --popover: #1e1f1c;
-  --popover-foreground: #f8f8f2;
-  --primary: #f92672;            /* Sublime Pink */
+  --background: #f4eadd;         
+  --foreground: #4a3325;         
+  --card: #e5cdb4;               
+  --card-foreground: #3d291e;
+  --popover: #e5cdb4;
+  --popover-foreground: #3d291e;
+  --primary: #9b5a3e;            
   --primary-foreground: #ffffff;
-  --secondary: #3e3d32;          /* Grey accent */
-  --secondary-foreground: #a6e22e; /* Sublime Green for accents */
-  --muted: #49483e;
-  --muted-foreground: #9a9a9a;   /* Subtle grey text */
-  --accent: #66d9ef;             /* Sublime Blue */
-  --accent-foreground: #272822;
-  --destructive: #f92672;
+  --secondary: #cdb29b;          
+  --secondary-foreground: #4a3325; 
+  --muted: #cfbda9;
+  --muted-foreground: #795d49;   
+  --accent: #dcbfa2;             
+  --accent-foreground: #3d291e;
+  --destructive: #d84315;
   --destructive-foreground: #ffffff;
-  --border: #49483e;             /* Subtle borders */
-  --input: #49483e;
-  --input-background: #3e3d32;
-  --switch-background: #49483e;
+  --border: #bca08b;         
+  --input: #e5cdb4;
+  --input-background: #f4eadd;
+  --switch-background: #cdb29b;
   --font-weight-medium: 500;
   --font-weight-normal: 400;
-  --ring: #66d9ef;
-  --chart-1: #f92672;
-  --chart-2: #a6e22e;
-  --chart-3: #66d9ef;
-  --chart-4: #fd971f;
-  --chart-5: #e6db74;
-  --radius: 0.35rem;             /* Sharper edges like editor */
+  --ring: #9b5a3e;
+  --chart-1: #9b5a3e;
+  --chart-2: #4a6741;
+  --chart-3: #5c7582;
+  --chart-4: #c98a3e;
+  --chart-5: #6d4c41;
+  --radius: 0.5rem;             
+  
+  /* Wood lighting variables */
+  --wood-grain-dark: rgba(0, 0, 0, 0.05);
+  --wood-grain-light: rgba(255, 255, 255, 0.15);
+  --wood-groove: inset 2px 2px 5px rgba(0,0,0,0.2), inset -1px -1px 3px rgba(255,255,255,0.4);
 }
 
 .dark {
-  --background: #272822;         /* Sublime dark grey */
-  --foreground: #f8f8f2;         /* Sublime off-white text */
-  --card: #1e1f1c;               /* Slightly darker for panels */
-  --card-foreground: #f8f8f2;
-  --popover: #1e1f1c;
-  --popover-foreground: #f8f8f2;
-  --primary: #f92672;            /* Sublime Pink */
+  --background: #231611;         
+  --foreground: #dccdbd;         
+  --card: #3a251c;               
+  --card-foreground: #ebdaca;
+  --popover: #3a251c;
+  --popover-foreground: #ebdaca;
+  --primary: #c96b46;            
   --primary-foreground: #ffffff;
-  --secondary: #3e3d32;          /* Grey accent */
-  --secondary-foreground: #a6e22e; /* Sublime Green for accents */
-  --muted: #49483e;
-  --muted-foreground: #9a9a9a;   /* Subtle grey text */
-  --accent: #66d9ef;             /* Sublime Blue */
-  --accent-foreground: #272822;
-  --destructive: #f92672;
+  --secondary: #4a3024;          
+  --secondary-foreground: #dccdbd; 
+  --muted: #4a3024;
+  --muted-foreground: #9a8475;   
+  --accent: #5e3b2b;             
+  --accent-foreground: #dccdbd;
+  --destructive: #ef5350;
   --destructive-foreground: #ffffff;
-  --border: #49483e;             /* Subtle borders */
-  --input: #49483e;
-  --input-background: #3e3d32;
-  --switch-background: #49483e;
+  --border: #52372a;         
+  --input: #3a251c;
+  --input-background: #1c100c;
+  --switch-background: #4a3024;
   --font-weight-medium: 500;
   --font-weight-normal: 400;
-  --ring: #66d9ef;
-  --chart-1: #f92672;
-  --chart-2: #a6e22e;
-  --chart-3: #66d9ef;
-  --chart-4: #fd971f;
-  --chart-5: #e6db74;
-  --radius: 0.35rem;             /* Sharper edges like editor */
+  --ring: #c96b46;
+  --chart-1: #c96b46;
+  --chart-2: #81b272;
+  --chart-3: #8eacbc;
+  --chart-4: #edb561;
+  --chart-5: #a27a6d;
+  --radius: 0.5rem;
+  
+  /* Wood lighting variables */
+  --wood-grain-dark: rgba(0, 0, 0, 0.25);
+  --wood-grain-light: rgba(255, 255, 255, 0.03);
+  --wood-groove: inset 2px 2px 5px rgba(0,0,0,0.6), inset -1px -1px 3px rgba(255,255,255,0.05);
 }
 
 @theme inline {
@@ -96,29 +106,17 @@
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
-  --color-sidebar: var(--sidebar);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-ring: var(--sidebar-ring);
 }
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply outline-ring/50;
+    border-color: var(--border);
   }
 
   body {
     @apply bg-background text-foreground;
   }
-
-  /**
-  * Default typography styles for HTML elements (h1-h4, p, label, button, input).
-  * These are in @layer base, so Tailwind utility classes (like text-sm, text-lg) automatically override them.
-  */
 
   html {
     font-size: var(--font-size);
@@ -164,5 +162,57 @@
     font-size: var(--text-base);
     font-weight: var(--font-weight-normal);
     line-height: 1.5;
+  }
+}
+
+@layer utilities {
+  /* Wood Texture - Cards and Panels */
+  .bg-card, .bg-popover {
+    background-color: var(--card) !important;
+    background-image: 
+      repeating-linear-gradient(
+        90deg, 
+        var(--wood-grain-dark) 0px, 
+        var(--wood-grain-dark) 2px, 
+        transparent 2px, 
+        transparent 14px
+      ),
+      repeating-linear-gradient(
+        85deg, 
+        var(--wood-grain-light) 0px, 
+        var(--wood-grain-light) 1px, 
+        transparent 1px, 
+        transparent 8px
+      ) !important;
+    border: 1px solid var(--border) !important;
+    box-shadow: 2px 4px 10px rgba(0,0,0,0.2) !important;
+  }
+
+  /* Carved Wood Inset effect for inputs and wells */
+  input, textarea, .bg-muted {
+    background-color: var(--input-background) !important;
+    box-shadow: var(--wood-groove) !important;
+    border: 1px solid var(--border) !important;
+  }
+
+  /* Wooden Buttons */
+  button {
+    background-image: 
+      linear-gradient(180deg, rgba(255,255,255,0.05), rgba(0,0,0,0.05)),
+      repeating-linear-gradient(
+        35deg, 
+        var(--wood-grain-dark) 0px, 
+        var(--wood-grain-dark) 1px, 
+        transparent 1px, 
+        transparent 6px
+      ) !important;
+    border: 1px solid var(--border) !important;
+    box-shadow: 0px 2px 4px rgba(0,0,0,0.2) !important;
+    transition: all 0.1s ease-in-out !important;
+  }
+
+  button:active {
+    transform: translateY(1px);
+    box-shadow: 0px 1px 2px rgba(0,0,0,0.3) !important;
   }
 }
