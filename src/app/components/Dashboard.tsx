@@ -11,7 +11,11 @@ import {
   Instagram,
   TrendingUp,
   Tag,
-  FolderOpen
+  FolderOpen,
+  Trash2,
+  ExternalLink,
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -22,6 +26,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from './ui/label';
 import { Textarea } from './ui/textarea';
 import { toast } from 'sonner';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './ui/collapsible';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui/table';
 import { Checkbox } from './ui/checkbox';
 import { bookmarksAPI, categoriesAPI, extractionAPI, statsAPI, type Bookmark, type Category, type Stats } from '../lib/api';
@@ -671,44 +676,78 @@ export function Dashboard() {
             <div className="grid grid-cols-1 gap-4 md:hidden p-4">
               {bookmarks.map((bookmark) => (
                 <Card key={bookmark.id} className={selectedIds.has(bookmark.id) ? "border-primary" : ""}>
-                   <CardContent className="p-4">
-                     <div className="flex items-start gap-2 mb-2">
-                       <Checkbox 
-                         checked={selectedIds.has(bookmark.id)}
-                         onCheckedChange={() => toggleSelect(bookmark.id)}
-                         aria-label={`Select ${bookmark.title}`}
-                         className="mt-1"
-                       />
-                       <div className="flex-1">
-                         <div className="flex items-center gap-2 mb-1">
-                           {bookmark.source === 'linkedin' && <Linkedin className="size-4 text-blue-600" />}
-                           {bookmark.source === 'instagram' && <Instagram className="size-4 text-pink-600" />}
-                           {bookmark.source === 'manual' && <BookmarkIcon className="size-4 text-gray-600" />}
-                           <div className="font-semibold text-sm line-clamp-1">{bookmark.aiAnalysis?.position || bookmark.title}</div>
-                         </div>
-                         <div className="text-xs text-muted-foreground line-clamp-2 mb-2">
-                            {bookmark.aiAnalysis?.summary === 'AI analysis temporarily unavailable' ? bookmark.description : (bookmark.aiAnalysis?.summary || bookmark.description)}
-                         </div>
-                         {(bookmark.categories.length > 0 || (bookmark.aiAnalysis?.suggestedCategories?.length ?? 0) > 0) && (
-                           <div className="flex flex-wrap gap-1 mb-3">
-                             {(bookmark.categories.length > 0 ? bookmark.categories : (bookmark.aiAnalysis?.suggestedCategories || [])).slice(0, 3).map((cat, idx) => (
-                               <Badge key={idx} variant="secondary" className="text-[10px]">
-                                 {cat}
-                               </Badge>
-                             ))}
+                   <CardContent className="p-4 flex flex-col gap-3">
+                     
+                     {/* Header: Select, Title, Company & Icon Actions */}
+                     <div className="flex items-start justify-between gap-3">
+                       <div className="flex items-start gap-3 flex-1 overflow-hidden">
+                         <Checkbox 
+                           checked={selectedIds.has(bookmark.id)}
+                           onCheckedChange={() => toggleSelect(bookmark.id)}
+                           aria-label={`Select ${bookmark.title}`}
+                           className="mt-1 flex-shrink-0"
+                         />
+                         <div className="flex flex-col px-1 overflow-hidden">
+                           <div className="flex items-center gap-2 mb-1">
+                             {bookmark.source === 'linkedin' && <Linkedin className="size-4 text-blue-600 flex-shrink-0" />}
+                             {bookmark.source === 'instagram' && <Instagram className="size-4 text-pink-600 flex-shrink-0" />}
+                             {bookmark.source === 'manual' && <BookmarkIcon className="size-4 text-gray-500 flex-shrink-0" />}
+                             <span className="font-semibold text-base line-clamp-1 leading-tight break-words">
+                               {bookmark.aiAnalysis?.position || bookmark.title}
+                             </span>
                            </div>
-                         )}
-                         <div className="flex gap-2 w-full">
-                            <Button size="sm" variant="outline" className="flex-1" onClick={() => window.open(bookmark.url, '_blank')}>Visit</Button>
-                            {(!bookmark.aiAnalysis || bookmark.aiAnalysis.summary === 'AI analysis temporarily unavailable') && (
-                              <Button size="sm" variant="secondary" onClick={() => handleAnalyzeBookmark(bookmark.id)} disabled={analyzingIds.has(bookmark.id)}>
-                                {analyzingIds.has(bookmark.id) ? <div className="size-4 animate-spin rounded-full border-b-2 border-primary" /> : <Sparkles className="size-4" />}
-                              </Button>
-                            )}
-                            <Button size="sm" variant="destructive" onClick={() => handleDeleteBookmark(bookmark.id)}>Delete</Button>
+                           <span className="text-sm text-muted-foreground font-medium truncate flex items-center gap-2">
+                             {bookmark.aiAnalysis?.company || (bookmark.source.charAt(0).toUpperCase() + bookmark.source.slice(1))}
+                             
+                             {bookmark.aiAnalysis?.deadline && (
+                               <Badge variant="destructive" className="font-semibold text-[10px] px-1.5 py-0 h-4">
+                                 {bookmark.aiAnalysis.deadline}
+                               </Badge>
+                             )}
+                           </span>
                          </div>
                        </div>
+                       
+                       <div className="flex items-center gap-1">
+                          {(!bookmark.aiAnalysis || bookmark.aiAnalysis.summary === 'AI analysis temporarily unavailable') && (
+                            <Button size="icon" variant="ghost" className="h-9 w-9 rounded-full" onClick={() => handleAnalyzeBookmark(bookmark.id)} disabled={analyzingIds.has(bookmark.id)}>
+                              {analyzingIds.has(bookmark.id) ? <div className="size-4 animate-spin rounded-full border-b-2 border-primary" /> : <Sparkles className="size-5 text-primary" />}
+                            </Button>
+                          )}
+                         <Button size="icon" variant="ghost" className="h-9 w-9 rounded-full text-destructive hover:bg-destructive/10" onClick={() => handleDeleteBookmark(bookmark.id)}>
+                           <Trash2 className="size-5" />
+                         </Button>
+                       </div>
                      </div>
+
+                     {/* Content Summary */}
+                     <div className="text-sm text-foreground/90 line-clamp-3 ml-8 leading-relaxed">
+                        {bookmark.aiAnalysis?.summary === 'AI analysis temporarily unavailable' ? bookmark.description : (bookmark.aiAnalysis?.summary || bookmark.description)}
+                     </div>
+
+                     {/* Categories & Tags */}
+                     {(bookmark.categories.length > 0 || (bookmark.aiAnalysis?.suggestedCategories?.length ?? 0) > 0) && (
+                       <div className="flex flex-wrap gap-2 ml-8 mt-1">
+                         {(bookmark.categories.length > 0 ? bookmark.categories : (bookmark.aiAnalysis?.suggestedCategories || [])).slice(0, 3).map((cat, idx) => (
+                           <Badge key={idx} variant="secondary" className="px-2 py-0.5 text-xs font-normal">
+                             {cat}
+                           </Badge>
+                         ))}
+                       </div>
+                     )}
+
+                     {/* Massive Visit Link Action target for fat fingers */}
+                     <div className="mt-2 ml-8">
+                       <Button 
+                         variant="default" 
+                         className="w-full h-12 text-base font-semibold shadow-md active:scale-95 transition-transform" 
+                         onClick={() => window.open(bookmark.url, '_blank')}
+                       >
+                         Open Link
+                         <ExternalLink className="size-4 ml-2 opacity-80" />
+                       </Button>
+                     </div>
+
                    </CardContent>
                 </Card>
               ))}
@@ -747,11 +786,23 @@ export function Dashboard() {
                       {bookmark.source === 'instagram' && <Instagram className="size-5 text-pink-600" />}
                       {bookmark.source === 'manual' && <BookmarkIcon className="size-5 text-gray-600" />}
                     </TableCell>
-                    <TableCell className="max-w-[300px]">
-                      <div className="font-semibold line-clamp-1">{bookmark.aiAnalysis?.position || bookmark.title}</div>
-                      <div className="text-xs text-muted-foreground line-clamp-2 mt-1">
-                        {bookmark.aiAnalysis?.summary === 'AI analysis temporarily unavailable' ? bookmark.description : (bookmark.aiAnalysis?.summary || bookmark.description)}
-                      </div>
+                    <TableCell className="max-w-[300px] align-top">
+                      <Collapsible>
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="font-semibold line-clamp-1">{bookmark.aiAnalysis?.position || bookmark.title}</div>
+                          <CollapsibleTrigger asChild>
+                            <Button variant="ghost" size="sm" className="h-6 w-6 p-0 rounded-full">
+                              <ChevronDown className="h-4 w-4" />
+                              <span className="sr-only">Toggle summary</span>
+                            </Button>
+                          </CollapsibleTrigger>
+                        </div>
+                        <CollapsibleContent>
+                          <div className="text-xs text-muted-foreground mt-2 bg-muted/50 p-2 rounded-md">
+                            {bookmark.aiAnalysis?.summary === 'AI analysis temporarily unavailable' ? bookmark.description : (bookmark.aiAnalysis?.summary || bookmark.description)}
+                          </div>
+                        </CollapsibleContent>
+                      </Collapsible>
                     </TableCell>
                     <TableCell>
                       {bookmark.aiAnalysis?.company || (bookmark.source.charAt(0).toUpperCase() + bookmark.source.slice(1))}

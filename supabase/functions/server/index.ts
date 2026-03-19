@@ -434,6 +434,9 @@ app.post("/server/bookmarks/:id/analyze", async (c) => {
 
     const updatedBookmark: Bookmark = {
       ...bookmark,
+      // Completely rewrite and sync the Title and Desc with the AI's output
+      title: analysis.position || bookmark.title,
+      description: analysis.summary || bookmark.description,
       aiAnalysis: analysis,
       updatedAt: new Date().toISOString()
     };
