@@ -730,11 +730,11 @@ app.post("/server/extract/instagram", async (c) => {
 // This means the extension/client gets a fast response (~1-2 s) while AI runs in the background.
 app.post("/server/extract/url", async (c) => {
   try {
-    const { url } = await c.req.json();
+    const { url, title: hintTitle, description: hintDesc } = await c.req.json();
     if (!url) return c.json({ error: 'URL is required' }, 400);
 
-    let title = url;
-    let description = '';
+    let title = hintTitle || url;
+    let description = hintDesc || '';
     let imageUrl: string | undefined = undefined;
 
     // ── Fetch the page HTML with a 10 s timeout ──
@@ -754,28 +754,36 @@ app.post("/server/extract/url", async (c) => {
 
         const titleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i)
           || html.match(/<meta[^>]*property=["']og:title["'][^>]*content=["']([^"']*)["'][^>]*>/i);
-        title = titleMatch ? titleMatch[1].trim() : url;
+        if (titleMatch && titleMatch[1].trim()) {
+            title = titleMatch[1].trim();
+        }
 
         const descMatch =
           html.match(/<meta[^>]*property=["']og:description["'][^>]*content=["']([^"']*)["'][^>]*>/i) ||
           html.match(/<meta[^>]*content=["']([^"']*)["'][^>]*property=["']og:description["'][^>]*>/i) ||
           html.match(/<meta[^>]*name=["']description["'][^>]*content=["']([^"']*)["'][^>]*>/i) ||
           html.match(/<meta[^>]*content=["']([^"']*)["'][^>]*name=["']description["'][^>]*>/i);
-        description = descMatch ? descMatch[1].trim() : '';
+        if (descMatch && descMatch[1].trim()) {
+            description = descMatch[1].trim();
+        }
 
         const imgMatch =
           html.match(/<meta[^>]*property=["']og:image["'][^>]*content=["']([^"']*)["'][^>]*>/i) ||
           html.match(/<meta[^>]*content=["']([^"']*)["'][^>]*property=["']og:image["'][^>]*>/i);
         imageUrl = imgMatch ? imgMatch[1].trim() : undefined;
       } else {
-        console.warn(`URL fetch returned ${response.status}, using URL slug as title`);
-        const slug = url.split('/').filter(Boolean).pop() || url;
-        title = slug.replace(/[-_]/g, ' ');
+        console.warn(`URL fetch returned ${response.status}, using URL slug or hint as title`);
+        if (!hintTitle) {
+          const slug = url.split('/').filter(Boolean).pop() || url;
+          title = slug.replace(/[-_]/g, ' ');
+        }
       }
     } catch (fetchErr) {
       console.warn('URL fetch failed/timed out:', (fetchErr as Error).message);
-      const slug = url.split('/').filter(Boolean).pop() || url;
-      title = slug.replace(/[-_]/g, ' ');
+      if (!hintTitle) {
+        const slug = url.split('/').filter(Boolean).pop() || url;
+        title = slug.replace(/[-_]/g, ' ');
+      }
     }
 
     const id = `manual-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
@@ -829,11 +837,11 @@ app.post("/server/extract/url", async (c) => {
 // Extract URL metadata + AI analysis synchronously for preview (does NOT save to DB)
 app.post("/server/extract/preview", async (c) => {
   try {
-    const { url } = await c.req.json();
+    const { url, title: hintTitle, description: hintDesc } = await c.req.json();
     if (!url) return c.json({ error: 'URL is required' }, 400);
 
-    let title = url;
-    let description = '';
+    let title = hintTitle || url;
+    let description = hintDesc || '';
     let imageUrl: string | undefined = undefined;
 
     // ── Fetch HTML ──
@@ -851,18 +859,24 @@ app.post("/server/extract/preview", async (c) => {
       if (response.ok) {
         const html = await response.text();
         const titleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i) || html.match(/<meta[^>]*property=["']og:title["'][^>]*content=["']([^"']*)["'][^>]*>/i);
-        title = titleMatch ? titleMatch[1].trim() : url;
+        if (titleMatch && titleMatch[1].trim()) title = titleMatch[1].trim();
+
         const descMatch = html.match(/<meta[^>]*property=["']og:description["'][^>]*content=["']([^"']*)["'][^>]*>/i) || html.match(/<meta[^>]*content=["']([^"']*)["'][^>]*property=["']og:description["'][^>]*>/i) || html.match(/<meta[^>]*name=["']description["'][^>]*content=["']([^"']*)["'][^>]*>/i) || html.match(/<meta[^>]*content=["']([^"']*)["'][^>]*name=["']description["'][^>]*>/i);
-        description = descMatch ? descMatch[1].trim() : '';
+        if (descMatch && descMatch[1].trim()) description = descMatch[1].trim();
+
         const imgMatch = html.match(/<meta[^>]*property=["']og:image["'][^>]*content=["']([^"']*)["'][^>]*>/i) || html.match(/<meta[^>]*content=["']([^"']*)["'][^>]*property=["']og:image["'][^>]*>/i);
         imageUrl = imgMatch ? imgMatch[1].trim() : undefined;
       } else {
+        if (!hintTitle) {
+          const slug = url.split('/').filter(Boolean).pop() || url;
+          title = slug.replace(/[-_]/g, ' ');
+        }
+      }
+    } catch {
+      if (!hintTitle) {
         const slug = url.split('/').filter(Boolean).pop() || url;
         title = slug.replace(/[-_]/g, ' ');
       }
-    } catch {
-      const slug = url.split('/').filter(Boolean).pop() || url;
-      title = slug.replace(/[-_]/g, ' ');
     }
 
     const bookmark: Bookmark = {

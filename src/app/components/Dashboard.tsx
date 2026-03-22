@@ -581,7 +581,7 @@ export function Dashboard() {
                        // If they haven't run the preview generator but have a URL, run the background extractor 
                        // otherwise save the populated form fields directly
                        if (hasUrl && !(newBookmark as any).aiAnalysis) {
-                         await extractionAPI.fromUrl(newBookmark.url.trim());
+                         await extractionAPI.fromUrl(newBookmark.url.trim(), newBookmark.title, newBookmark.description);
                          toast.success('Saved! AI is analyzing in the background.');
                        } else {
                          await bookmarksAPI.create(payload);

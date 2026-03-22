@@ -166,17 +166,17 @@ export const extractionAPI = {
     });
   },
 
-  fromUrl: async (url: string) => {
+  fromUrl: async (url: string, title?: string, description?: string) => {
     return fetchAPI('/extract/url', {
       method: 'POST',
-      body: JSON.stringify({ url }),
+      body: JSON.stringify({ url, title, description }),
     });
   },
 
-  extractPreview: async (url: string) => {
+  extractPreview: async (url: string, title?: string, description?: string) => {
     return fetchAPI('/extract/preview', {
       method: 'POST',
-      body: JSON.stringify({ url }),
+      body: JSON.stringify({ url, title, description }),
     });
   },
 };
