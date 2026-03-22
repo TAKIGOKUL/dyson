@@ -49,6 +49,9 @@ export function Dashboard() {
   const [extractingUrl, setExtractingUrl] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isBulkDeleteDialogOpen, setIsBulkDeleteDialogOpen] = useState(false);
+  const [openDescId, setOpenDescId] = useState<string | null>(null);
+  const [expandedDescId, setExpandedDescId] = useState<string | null>(null); // full detail modal
+  const [mobileExpandedIds, setMobileExpandedIds] = useState<Set<string>>(new Set()); // mobile card expand
 
   // New bookmark form state
   const [newBookmark, setNewBookmark] = useState({
@@ -227,13 +230,20 @@ export function Dashboard() {
       ]);
 
       setBookmarks(bookmarksData.bookmarks || []);
-      setCategories([
-        { id: '1', name: 'Event', color: '#3b82f6', description: 'Upcoming events and webinars', createdAt: new Date().toISOString() },
-        { id: '2', name: 'Internship', color: '#10b981', description: 'Internship opportunities', createdAt: new Date().toISOString() },
-        { id: '3', name: 'Job', color: '#f59e0b', description: 'Full-time and part-time jobs', createdAt: new Date().toISOString() },
-        { id: '4', name: 'Resources', color: '#8b5cf6', description: 'Helpful tools and articles', createdAt: new Date().toISOString() }
-      ]);
       setStats(statsData);
+      // Load real categories from the API (server seeds defaults if KV is empty)
+      try {
+        const categoriesData = await categoriesAPI.getAll();
+        setCategories(categoriesData.categories || []);
+      } catch {
+        // Fall back to defaults if categories endpoint fails
+        setCategories([
+          { id: '1', name: 'Event',      color: '#3b82f6', description: 'Upcoming events and webinars', createdAt: new Date().toISOString() },
+          { id: '2', name: 'Internship', color: '#10b981', description: 'Internship opportunities',     createdAt: new Date().toISOString() },
+          { id: '3', name: 'Job',        color: '#f59e0b', description: 'Full-time and part-time jobs',  createdAt: new Date().toISOString() },
+          { id: '4', name: 'Resources',  color: '#8b5cf6', description: 'Helpful tools and articles',   createdAt: new Date().toISOString() }
+        ]);
+      }
     } catch (error) {
       console.error('Error loading data:', error);
       toast.error('Failed to load data');
@@ -360,9 +370,11 @@ export function Dashboard() {
         <div className="container mx-auto px-4 py-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="p-2 bg-primary/10 rounded-lg">
-                <BookmarkIcon className="size-6 text-primary" />
-              </div>
+              <img
+                src="/logo.png"
+                alt="Smart Bookmarks logo"
+                className="size-12 rounded-xl shadow-md object-cover"
+              />
               <div>
                 <h1 className="text-2xl font-bold">Smart Bookmarks</h1>
                 <p className="text-sm text-muted-foreground">AI-Powered Bookmark Manager</p>
@@ -461,18 +473,19 @@ export function Dashboard() {
           </Dialog>
 
           <Dialog open={isShareReminderOpen} onOpenChange={setIsShareReminderOpen}>
-            <DialogContent>
-              <DialogHeader>
+            <DialogContent className="flex flex-col max-h-[90vh] p-0 gap-0 overflow-hidden sm:max-w-lg">
+              <DialogHeader className="px-6 pt-6 pb-2 flex-shrink-0">
                 <DialogTitle>Handle Shared Content</DialogTitle>
                 <DialogDescription>
                   You just forwarded links, files, or messages to the dashboard.
                 </DialogDescription>
               </DialogHeader>
-              <div className="space-y-4 py-4">
+              <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4 min-w-0">
                 <div className="space-y-2">
                   <Label htmlFor="s_url">URL</Label>
                   <Input
                     id="s_url"
+                    className="w-full"
                     value={newBookmark.url}
                     onChange={(e) => setNewBookmark({ ...newBookmark, url: e.target.value })}
                   />
@@ -481,6 +494,7 @@ export function Dashboard() {
                   <Label htmlFor="s_title">Title / Name</Label>
                   <Input
                     id="s_title"
+                    className="w-full"
                     value={newBookmark.title}
                     onChange={(e) => setNewBookmark({ ...newBookmark, title: e.target.value })}
                   />
@@ -489,9 +503,11 @@ export function Dashboard() {
                   <Label htmlFor="s_description">Captions / Files attached</Label>
                   <Textarea
                     id="s_description"
+                    className="w-full"
                     value={newBookmark.description}
                     onChange={(e) => setNewBookmark({ ...newBookmark, description: e.target.value })}
-                    rows={3}
+                    rows={5}
+                    style={{ resize: 'none', overflowY: 'auto' }}
                   />
                 </div>
                 <div className="space-y-2 border-t pt-4">
@@ -504,26 +520,42 @@ export function Dashboard() {
                   />
                 </div>
               </div>
-              <DialogFooter>
-                <Button variant="outline" onClick={() => setIsShareReminderOpen(false)}>
-                  Cancel
-                </Button>
-                <Button onClick={async () => {
-                  try {
-                     const payload: any = { ...newBookmark, source: 'manual' };
-                     if (reminderDate) {
-                        payload.aiAnalysis = { deadline: new Date(reminderDate).toLocaleString() };
+              <div className="flex-shrink-0 border-t bg-background px-6 py-4">
+                <DialogFooter>
+                  <Button variant="outline" onClick={() => setIsShareReminderOpen(false)}>
+                    Cancel
+                  </Button>
+                  <Button id="share-save-btn" onClick={async (e) => {
+                     const btn = e.currentTarget as HTMLButtonElement;
+                     btn.disabled = true;
+                     const origLabel = btn.textContent;
+                     btn.textContent = 'Saving…';
+                     try {
+                       const hasUrl = !!newBookmark.url?.trim();
+                       if (hasUrl) {
+                         // Route through server extract+AI — instant save, AI enriches in background
+                         await extractionAPI.fromUrl(newBookmark.url.trim());
+                         toast.success('Saved! AI is analyzing in the background — check back in a moment.');
+                       } else {
+                         // No URL (file-only share) — plain save
+                         const payload: any = { ...newBookmark, source: 'manual' };
+                         if (reminderDate) {
+                           payload.aiAnalysis = { deadline: new Date(reminderDate).toLocaleString() };
+                         }
+                         await bookmarksAPI.create(payload);
+                         toast.success(reminderDate ? 'Saved with reminder!' : 'Shared item saved!');
+                       }
+                       setIsShareReminderOpen(false);
+                       setReminderDate('');
+                       await loadData();
+                     } catch(err) {
+                       toast.error('Failed to save shared item.');
+                       btn.disabled = false;
+                       btn.textContent = origLabel;
                      }
-                     await bookmarksAPI.create(payload);
-                     toast.success(reminderDate ? 'Saved! You will be reminded.' : 'Shared bookmark added!');
-                     setIsShareReminderOpen(false);
-                     setReminderDate('');
-                     await loadData();
-                  } catch(e) {
-                     toast.error('Failed saving shared item.');
-                  }
-                }}>Process & Save</Button>
-              </DialogFooter>
+                  }}>Process &amp; Save</Button>
+                </DialogFooter>
+              </div>
             </DialogContent>
           </Dialog>
 
@@ -534,18 +566,19 @@ export function Dashboard() {
                 Add Bookmark
               </Button>
             </DialogTrigger>
-            <DialogContent>
-              <DialogHeader>
+            <DialogContent className="flex flex-col max-h-[90vh] p-0 gap-0 overflow-hidden sm:max-w-lg">
+              <DialogHeader className="px-6 pt-6 pb-2 flex-shrink-0">
                 <DialogTitle>Add New Bookmark</DialogTitle>
                 <DialogDescription>
                   Manually add a bookmark to your collection
                 </DialogDescription>
               </DialogHeader>
-              <div className="space-y-4 py-4">
+              <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4 min-w-0">
                 <div className="space-y-2">
                   <Label htmlFor="url">URL *</Label>
                   <Input
                     id="url"
+                    className="w-full"
                     placeholder="https://example.com"
                     value={newBookmark.url}
                     onChange={(e) => setNewBookmark({ ...newBookmark, url: e.target.value })}
@@ -555,6 +588,7 @@ export function Dashboard() {
                   <Label htmlFor="title">Title *</Label>
                   <Input
                     id="title"
+                    className="w-full"
                     placeholder="Bookmark title"
                     value={newBookmark.title}
                     onChange={(e) => setNewBookmark({ ...newBookmark, title: e.target.value })}
@@ -564,19 +598,23 @@ export function Dashboard() {
                   <Label htmlFor="description">Description</Label>
                   <Textarea
                     id="description"
+                    className="w-full"
                     placeholder="Optional description"
                     value={newBookmark.description}
                     onChange={(e) => setNewBookmark({ ...newBookmark, description: e.target.value })}
-                    rows={3}
+                    rows={5}
+                    style={{ resize: 'none', overflowY: 'auto' }}
                   />
                 </div>
               </div>
-              <DialogFooter>
-                <Button variant="outline" onClick={() => setIsAddDialogOpen(false)}>
-                  Cancel
-                </Button>
-                <Button onClick={handleAddBookmark}>Add Bookmark</Button>
-              </DialogFooter>
+              <div className="flex-shrink-0 border-t bg-background px-6 py-4">
+                <DialogFooter>
+                  <Button variant="outline" onClick={() => setIsAddDialogOpen(false)}>
+                    Cancel
+                  </Button>
+                  <Button onClick={handleAddBookmark}>Add Bookmark</Button>
+                </DialogFooter>
+              </div>
             </DialogContent>
           </Dialog>
 
@@ -596,6 +634,64 @@ export function Dashboard() {
             </Button>
           </div>
         </div>
+
+        {/* ── Full Description Detail Modal ── */}
+        {expandedDescId && (() => {
+          const bm = bookmarks.find(b => b.id === expandedDescId);
+          if (!bm) return null;
+          const fullText = bm.aiAnalysis?.summary === 'AI analysis temporarily unavailable'
+            ? bm.description
+            : (bm.aiAnalysis?.summary || bm.description);
+          const cats = (bm.categories.length > 0 ? bm.categories : (bm.aiAnalysis?.suggestedCategories || []));
+          return (
+            <Dialog open={true} onOpenChange={() => setExpandedDescId(null)}>
+              <DialogContent className="flex flex-col max-h-[85vh] p-0 gap-0 overflow-hidden sm:max-w-2xl">
+                <DialogHeader className="px-6 pt-6 pb-3 flex-shrink-0 border-b">
+                  <DialogTitle className="text-base leading-snug pr-4">
+                    {bm.aiAnalysis?.position || bm.title}
+                  </DialogTitle>
+                  {(bm.aiAnalysis?.company || bm.aiAnalysis?.deadline) && (
+                    <DialogDescription className="text-sm font-medium text-foreground/70 mt-1 flex items-center gap-2 flex-wrap">
+                      {bm.aiAnalysis?.company}
+                      {bm.aiAnalysis?.deadline && (
+                        <Badge variant="destructive" className="text-[11px]">{bm.aiAnalysis.deadline}</Badge>
+                      )}
+                    </DialogDescription>
+                  )}
+                </DialogHeader>
+                <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4">
+                  {fullText && (
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-1.5">Description</p>
+                      <p className="text-sm leading-relaxed whitespace-pre-wrap text-foreground/90">{fullText}</p>
+                    </div>
+                  )}
+                  {cats.length > 0 && (
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-1.5">Categories</p>
+                      <div className="flex flex-wrap gap-2">
+                        {cats.map((c, i) => <Badge key={i} variant="secondary">{c}</Badge>)}
+                      </div>
+                    </div>
+                  )}
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-1.5">URL</p>
+                    <a href={bm.url} target="_blank" rel="noreferrer"
+                       className="text-sm text-primary break-all underline underline-offset-2 hover:opacity-80">
+                      {bm.url}
+                    </a>
+                  </div>
+                </div>
+                <div className="flex-shrink-0 border-t px-6 py-4 flex gap-3">
+                  <Button className="flex-1" onClick={() => window.open(bm.url, '_blank')}>
+                    <ExternalLink className="size-4 mr-2" /> Open Link
+                  </Button>
+                  <Button variant="outline" onClick={() => setExpandedDescId(null)}>Close</Button>
+                </div>
+              </DialogContent>
+            </Dialog>
+          );
+        })()}
 
         {selectedIds.size > 0 && (
           <div className="mb-4 p-4 bg-muted/50 rounded-lg flex items-center justify-between border">
@@ -720,10 +816,33 @@ export function Dashboard() {
                        </div>
                      </div>
 
-                     {/* Content Summary */}
-                     <div className="text-sm text-foreground/90 line-clamp-3 ml-8 leading-relaxed">
-                        {bookmark.aiAnalysis?.summary === 'AI analysis temporarily unavailable' ? bookmark.description : (bookmark.aiAnalysis?.summary || bookmark.description)}
-                     </div>
+                      {/* Content Summary — expandable per card */}
+                      {(() => {
+                        const text = bookmark.aiAnalysis?.summary === 'AI analysis temporarily unavailable'
+                          ? bookmark.description
+                          : (bookmark.aiAnalysis?.summary || bookmark.description);
+                        if (!text) return null;
+                        const isExpanded = mobileExpandedIds.has(bookmark.id);
+                        return (
+                          <div className="ml-8">
+                            <div className={`text-sm text-foreground/90 leading-relaxed ${isExpanded ? '' : 'line-clamp-3'}`}>
+                              {text}
+                            </div>
+                            {text.length > 120 && (
+                              <button
+                                className="text-xs text-primary mt-1 font-medium"
+                                onClick={() => setMobileExpandedIds(prev => {
+                                  const next = new Set(prev);
+                                  isExpanded ? next.delete(bookmark.id) : next.add(bookmark.id);
+                                  return next;
+                                })}
+                              >
+                                {isExpanded ? '▲ Show less' : '▼ Show more'}
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })()}
 
                      {/* Categories & Tags */}
                      {(bookmark.categories.length > 0 || (bookmark.aiAnalysis?.suggestedCategories?.length ?? 0) > 0) && (
@@ -736,16 +855,23 @@ export function Dashboard() {
                        </div>
                      )}
 
-                     {/* Massive Visit Link Action target for fat fingers */}
-                     <div className="mt-2 ml-8">
-                       <Button 
-                         variant="default" 
-                         className="w-full h-12 text-base font-semibold shadow-md active:scale-95 transition-transform" 
-                         onClick={() => window.open(bookmark.url, '_blank')}
-                       >
-                         Open Link
-                         <ExternalLink className="size-4 ml-2 opacity-80" />
-                       </Button>
+                       {/* Actions: View Details + Open Link */}
+                      <div className="mt-2 ml-8 flex gap-2">
+                        <Button
+                          variant="outline"
+                          className="flex-1 h-12 text-sm font-semibold active:scale-95 transition-transform"
+                          onClick={() => setExpandedDescId(bookmark.id)}
+                        >
+                          View Details
+                        </Button>
+                        <Button
+                          variant="default"
+                          className="flex-1 h-12 text-base font-semibold shadow-md active:scale-95 transition-transform"
+                          onClick={() => window.open(bookmark.url, '_blank')}
+                        >
+                          Open Link
+                          <ExternalLink className="size-4 ml-2 opacity-80" />
+                        </Button>
                      </div>
 
                    </CardContent>
@@ -787,23 +913,39 @@ export function Dashboard() {
                       {bookmark.source === 'manual' && <BookmarkIcon className="size-5 text-gray-600" />}
                     </TableCell>
                     <TableCell className="max-w-[300px] align-top">
-                      <Collapsible>
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="font-semibold line-clamp-1">{bookmark.aiAnalysis?.position || bookmark.title}</div>
-                          <CollapsibleTrigger asChild>
-                            <Button variant="ghost" size="sm" className="h-6 w-6 p-0 rounded-full">
-                              <ChevronDown className="h-4 w-4" />
-                              <span className="sr-only">Toggle summary</span>
-                            </Button>
-                          </CollapsibleTrigger>
-                        </div>
-                        <CollapsibleContent>
-                          <div className="text-xs text-muted-foreground mt-2 bg-muted/50 p-2 rounded-md">
-                            {bookmark.aiAnalysis?.summary === 'AI analysis temporarily unavailable' ? bookmark.description : (bookmark.aiAnalysis?.summary || bookmark.description)}
-                          </div>
-                        </CollapsibleContent>
-                      </Collapsible>
-                    </TableCell>
+                       <Collapsible
+                         open={openDescId === bookmark.id}
+                         onOpenChange={(o) => setOpenDescId(o ? bookmark.id : null)}
+                       >
+                         <div className="flex items-start justify-between gap-2">
+                           <div className="font-semibold line-clamp-1">{bookmark.aiAnalysis?.position || bookmark.title}</div>
+                           <CollapsibleTrigger asChild>
+                             <Button
+                               variant="ghost" size="sm"
+                               className="h-6 w-6 p-0 rounded-full flex-shrink-0"
+                               title="Expand description"
+                             >
+                               {openDescId === bookmark.id
+                                 ? <ChevronUp className="h-4 w-4" />
+                                 : <ChevronDown className="h-4 w-4" />}
+                               <span className="sr-only">Toggle summary</span>
+                             </Button>
+                           </CollapsibleTrigger>
+                         </div>
+                         <CollapsibleContent>
+                           <div className="text-xs text-muted-foreground mt-2 bg-muted/50 p-2 rounded-md whitespace-pre-wrap break-words max-h-48 overflow-y-auto">
+                             {bookmark.aiAnalysis?.summary === 'AI analysis temporarily unavailable' ? bookmark.description : (bookmark.aiAnalysis?.summary || bookmark.description)}
+                           </div>
+                           {/* Full detail link */}
+                           <button
+                             className="text-[11px] text-primary mt-1.5 font-medium underline-offset-2 hover:underline"
+                             onClick={() => setExpandedDescId(bookmark.id)}
+                           >
+                             View full details ↗
+                           </button>
+                         </CollapsibleContent>
+                       </Collapsible>
+                     </TableCell>
                     <TableCell>
                       {bookmark.aiAnalysis?.company || (bookmark.source.charAt(0).toUpperCase() + bookmark.source.slice(1))}
                     </TableCell>
