@@ -82,18 +82,6 @@ export function Dashboard() {
             let finalUrl = data.url || '';
             let finalTitle = data.title || 'Shared via Application';
             let finalDesc = data.text || '';
-
-            // Many mobile share intents dump mixed captions+URLs directly into data.url or data.text
-            const fullTextContext = [finalUrl, finalTitle, finalDesc].join(' ');
-            const urlRegex = /(https?:\/\/[^\s"'<>\n]+)/;
-            const match = fullTextContext.match(urlRegex);
-            
-            if (match) {
-              const extractedUrl = match[0];
-              finalUrl = extractedUrl;
-              finalDesc = `${data.title || ''}\n${data.text || ''}`.replace(extractedUrl, '').trim();
-              finalTitle = 'Shared via Application';
-            }
             
             if (hasFiles) {
               const file = data.files[0];
@@ -123,7 +111,7 @@ export function Dashboard() {
                 ];
 
                 // Reference the env variable instead of exposing the raw key
-                const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
+                const apiKey = (import.meta as any).env.VITE_GEMINI_API_KEY;
                 if (!apiKey) {
                    toast.error('Local AI processing failed: Gemini API key is not configured in .env');
                    return;
@@ -581,7 +569,7 @@ export function Dashboard() {
                        // If they haven't run the preview generator but have a URL, run the background extractor 
                        // otherwise save the populated form fields directly
                        if (hasUrl && !(newBookmark as any).aiAnalysis) {
-                         await extractionAPI.fromUrl(newBookmark.url.trim(), newBookmark.title, newBookmark.description);
+                         await extractionAPI.fromUrl(newBookmark.url.trim());
                          toast.success('Saved! AI is analyzing in the background.');
                        } else {
                          await bookmarksAPI.create(payload);

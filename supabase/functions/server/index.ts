@@ -97,7 +97,12 @@ async function analyzeWithGemini(bookmark: Bookmark): Promise<any> {
     bookmark.metadata?.comments != null ? `Comments: ${bookmark.metadata.comments}` : '',
   ].filter(Boolean).join('\n');
 
-  const textPrompt = `Analyze this bookmarked content and extract job/opportunity details along with general categorization.
+  const isInstagram = bookmark.url.includes('instagram.com');
+  const contextNotes = isInstagram 
+    ? 'NOTE: This is an Instagram post. Focus purely on extracting the core subject and caption from the description, ignoring boilerplate (e.g. "likes", "comments"). The "Company or Source Name" should be the Instagram username. The title should be the literal subject of the post, NOT "Instagram".'
+    : 'Analyze this bookmarked content and extract job/opportunity details along with general categorization.';
+
+  const textPrompt = `${contextNotes}
 ${metaExtra ? `\nAdditional metadata:\n${metaExtra}` : ''}
 
 Title: ${bookmark.title}
@@ -109,10 +114,10 @@ ${bookmark.metadata?.imageUrl ? 'An image is attached — use its visual content
 
 Please provide:
 1. Position or Job Title (if job/opportunity, else leave empty)
-2. Company or Source Name (else leave empty)
+2. Company or Source Name (if Instagram, the username. Otherwise company/source)
 3. Deadline or Application Date (if mentioned, else leave empty)
-4. A brief, apt summary (2-3 sentences) — use image context if attached
-5. A sharp, accurate title for this content
+4. A brief, apt summary (2-3 sentences) — capturing the strict essence of the post/caption
+5. A sharp, accurate title for this content (NEVER just "Instagram")
 6. Suggested categories — pick 1-3 ONLY from: "Event", "Internship", "Job", "Resources"
 7. Sentiment: positive / neutral / negative / inspirational
 8. Main topics
@@ -730,11 +735,11 @@ app.post("/server/extract/instagram", async (c) => {
 // This means the extension/client gets a fast response (~1-2 s) while AI runs in the background.
 app.post("/server/extract/url", async (c) => {
   try {
-    const { url, title: hintTitle, description: hintDesc } = await c.req.json();
+    const { url } = await c.req.json();
     if (!url) return c.json({ error: 'URL is required' }, 400);
 
-    let title = hintTitle || url;
-    let description = hintDesc || '';
+    let title = url;
+    let description = '';
     let imageUrl: string | undefined = undefined;
 
     // ── Fetch the page HTML with a 10 s timeout ──
@@ -754,36 +759,28 @@ app.post("/server/extract/url", async (c) => {
 
         const titleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i)
           || html.match(/<meta[^>]*property=["']og:title["'][^>]*content=["']([^"']*)["'][^>]*>/i);
-        if (titleMatch && titleMatch[1].trim()) {
-            title = titleMatch[1].trim();
-        }
+        title = titleMatch ? titleMatch[1].trim() : url;
 
         const descMatch =
           html.match(/<meta[^>]*property=["']og:description["'][^>]*content=["']([^"']*)["'][^>]*>/i) ||
           html.match(/<meta[^>]*content=["']([^"']*)["'][^>]*property=["']og:description["'][^>]*>/i) ||
           html.match(/<meta[^>]*name=["']description["'][^>]*content=["']([^"']*)["'][^>]*>/i) ||
           html.match(/<meta[^>]*content=["']([^"']*)["'][^>]*name=["']description["'][^>]*>/i);
-        if (descMatch && descMatch[1].trim()) {
-            description = descMatch[1].trim();
-        }
+        description = descMatch ? descMatch[1].trim() : '';
 
         const imgMatch =
           html.match(/<meta[^>]*property=["']og:image["'][^>]*content=["']([^"']*)["'][^>]*>/i) ||
           html.match(/<meta[^>]*content=["']([^"']*)["'][^>]*property=["']og:image["'][^>]*>/i);
         imageUrl = imgMatch ? imgMatch[1].trim() : undefined;
       } else {
-        console.warn(`URL fetch returned ${response.status}, using URL slug or hint as title`);
-        if (!hintTitle) {
-          const slug = url.split('/').filter(Boolean).pop() || url;
-          title = slug.replace(/[-_]/g, ' ');
-        }
-      }
-    } catch (fetchErr) {
-      console.warn('URL fetch failed/timed out:', (fetchErr as Error).message);
-      if (!hintTitle) {
+        console.warn(`URL fetch returned ${response.status}, using URL slug as title`);
         const slug = url.split('/').filter(Boolean).pop() || url;
         title = slug.replace(/[-_]/g, ' ');
       }
+    } catch (fetchErr) {
+      console.warn('URL fetch failed/timed out:', (fetchErr as Error).message);
+      const slug = url.split('/').filter(Boolean).pop() || url;
+      title = slug.replace(/[-_]/g, ' ');
     }
 
     const id = `manual-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
@@ -792,7 +789,7 @@ app.post("/server/extract/url", async (c) => {
       url,
       title: title.substring(0, 200),
       description: description.substring(0, 2000),
-      source: 'manual',
+      source: url.includes('instagram.com') ? 'instagram' : 'manual',
       categories: [],
       tags: [],
       metadata: imageUrl ? { imageUrl } : {},
@@ -837,11 +834,11 @@ app.post("/server/extract/url", async (c) => {
 // Extract URL metadata + AI analysis synchronously for preview (does NOT save to DB)
 app.post("/server/extract/preview", async (c) => {
   try {
-    const { url, title: hintTitle, description: hintDesc } = await c.req.json();
+    const { url } = await c.req.json();
     if (!url) return c.json({ error: 'URL is required' }, 400);
 
-    let title = hintTitle || url;
-    let description = hintDesc || '';
+    let title = url;
+    let description = '';
     let imageUrl: string | undefined = undefined;
 
     // ── Fetch HTML ──
@@ -859,24 +856,18 @@ app.post("/server/extract/preview", async (c) => {
       if (response.ok) {
         const html = await response.text();
         const titleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i) || html.match(/<meta[^>]*property=["']og:title["'][^>]*content=["']([^"']*)["'][^>]*>/i);
-        if (titleMatch && titleMatch[1].trim()) title = titleMatch[1].trim();
-
+        title = titleMatch ? titleMatch[1].trim() : url;
         const descMatch = html.match(/<meta[^>]*property=["']og:description["'][^>]*content=["']([^"']*)["'][^>]*>/i) || html.match(/<meta[^>]*content=["']([^"']*)["'][^>]*property=["']og:description["'][^>]*>/i) || html.match(/<meta[^>]*name=["']description["'][^>]*content=["']([^"']*)["'][^>]*>/i) || html.match(/<meta[^>]*content=["']([^"']*)["'][^>]*name=["']description["'][^>]*>/i);
-        if (descMatch && descMatch[1].trim()) description = descMatch[1].trim();
-
+        description = descMatch ? descMatch[1].trim() : '';
         const imgMatch = html.match(/<meta[^>]*property=["']og:image["'][^>]*content=["']([^"']*)["'][^>]*>/i) || html.match(/<meta[^>]*content=["']([^"']*)["'][^>]*property=["']og:image["'][^>]*>/i);
         imageUrl = imgMatch ? imgMatch[1].trim() : undefined;
       } else {
-        if (!hintTitle) {
-          const slug = url.split('/').filter(Boolean).pop() || url;
-          title = slug.replace(/[-_]/g, ' ');
-        }
-      }
-    } catch {
-      if (!hintTitle) {
         const slug = url.split('/').filter(Boolean).pop() || url;
         title = slug.replace(/[-_]/g, ' ');
       }
+    } catch {
+      const slug = url.split('/').filter(Boolean).pop() || url;
+      title = slug.replace(/[-_]/g, ' ');
     }
 
     const bookmark: Bookmark = {
@@ -884,7 +875,7 @@ app.post("/server/extract/preview", async (c) => {
       url,
       title: title.substring(0, 200),
       description: description.substring(0, 2000),
-      source: 'manual',
+      source: url.includes('instagram.com') ? 'instagram' : 'manual',
       categories: [], tags: [],
       metadata: imageUrl ? { imageUrl } : {},
       createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
