@@ -83,15 +83,16 @@ export function Dashboard() {
             let finalTitle = data.title || 'Shared via Application';
             let finalDesc = data.text || '';
 
-            // Handle mobile share intents (like Instagram) that dump URLs into text boundaries
-            if (!finalUrl) {
-              const urlRegex = /(https?:\/\/[^\s]+)/;
-              const match = finalDesc.match(urlRegex) || finalTitle.match(urlRegex);
-              if (match) {
-                finalUrl = match[0];
-                finalDesc = finalDesc.replace(finalUrl, '').trim();
-                finalTitle = finalTitle.replace(finalUrl, '').trim() || 'Shared via Application';
-              }
+            // Many mobile share intents dump mixed captions+URLs directly into data.url or data.text
+            const fullTextContext = [finalUrl, finalTitle, finalDesc].join(' ');
+            const urlRegex = /(https?:\/\/[^\s"'<>\n]+)/;
+            const match = fullTextContext.match(urlRegex);
+            
+            if (match) {
+              const extractedUrl = match[0];
+              finalUrl = extractedUrl;
+              finalDesc = `${data.title || ''}\n${data.text || ''}`.replace(extractedUrl, '').trim();
+              finalTitle = 'Shared via Application';
             }
             
             if (hasFiles) {
