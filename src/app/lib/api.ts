@@ -172,6 +172,13 @@ export const extractionAPI = {
       body: JSON.stringify({ url }),
     });
   },
+
+  extractPreview: async (url: string) => {
+    return fetchAPI('/extract/preview', {
+      method: 'POST',
+      body: JSON.stringify({ url }),
+    });
+  },
 };
 
 // Stats API

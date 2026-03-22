@@ -374,7 +374,7 @@ app.get("/server/bookmarks/:id", async (c) => {
 app.post("/server/bookmarks", async (c) => {
   try {
     const body = await c.req.json();
-    const { url, title, description, source = 'manual', categories = [], tags = [] } = body;
+    const { url, title, description, source = 'manual', categories = [], tags = [], aiAnalysis, metadata = {} } = body;
 
     if (!url || !title) {
       return c.json({ error: 'URL and title are required' }, 400);
@@ -389,6 +389,8 @@ app.post("/server/bookmarks", async (c) => {
       source,
       categories,
       tags,
+      metadata,
+      ...(aiAnalysis && { aiAnalysis }),
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
     };
@@ -821,6 +823,73 @@ app.post("/server/extract/url", async (c) => {
   } catch (error) {
     console.error('Error in extract/url:', error);
     return c.json({ error: 'Failed to extract URL', details: String(error) }, 500);
+  }
+});
+
+// Extract URL metadata + AI analysis synchronously for preview (does NOT save to DB)
+app.post("/server/extract/preview", async (c) => {
+  try {
+    const { url } = await c.req.json();
+    if (!url) return c.json({ error: 'URL is required' }, 400);
+
+    let title = url;
+    let description = '';
+    let imageUrl: string | undefined = undefined;
+
+    // ── Fetch HTML ──
+    try {
+      const htmlCtrl = new AbortController();
+      const htmlTimer = setTimeout(() => htmlCtrl.abort(), 10000);
+      const response = await fetch(url, {
+        signal: htmlCtrl.signal,
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+          'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        }
+      }).finally(() => clearTimeout(htmlTimer));
+
+      if (response.ok) {
+        const html = await response.text();
+        const titleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i) || html.match(/<meta[^>]*property=["']og:title["'][^>]*content=["']([^"']*)["'][^>]*>/i);
+        title = titleMatch ? titleMatch[1].trim() : url;
+        const descMatch = html.match(/<meta[^>]*property=["']og:description["'][^>]*content=["']([^"']*)["'][^>]*>/i) || html.match(/<meta[^>]*content=["']([^"']*)["'][^>]*property=["']og:description["'][^>]*>/i) || html.match(/<meta[^>]*name=["']description["'][^>]*content=["']([^"']*)["'][^>]*>/i) || html.match(/<meta[^>]*content=["']([^"']*)["'][^>]*name=["']description["'][^>]*>/i);
+        description = descMatch ? descMatch[1].trim() : '';
+        const imgMatch = html.match(/<meta[^>]*property=["']og:image["'][^>]*content=["']([^"']*)["'][^>]*>/i) || html.match(/<meta[^>]*content=["']([^"']*)["'][^>]*property=["']og:image["'][^>]*>/i);
+        imageUrl = imgMatch ? imgMatch[1].trim() : undefined;
+      } else {
+        const slug = url.split('/').filter(Boolean).pop() || url;
+        title = slug.replace(/[-_]/g, ' ');
+      }
+    } catch {
+      const slug = url.split('/').filter(Boolean).pop() || url;
+      title = slug.replace(/[-_]/g, ' ');
+    }
+
+    const bookmark: Bookmark = {
+      id: `preview-${Date.now()}`,
+      url,
+      title: title.substring(0, 200),
+      description: description.substring(0, 2000),
+      source: 'manual',
+      categories: [], tags: [],
+      metadata: imageUrl ? { imageUrl } : {},
+      createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+    };
+
+    // ── Run AI Analysis synchronously ──
+    const analysis = await analyzeWithGemini(bookmark);
+    const updated: Bookmark = {
+      ...bookmark,
+      title: analysis.title || analysis.position || bookmark.title,
+      description: analysis.summary || bookmark.description,
+      aiAnalysis: analysis,
+      categories: analysis.suggestedCategories?.slice(0, 3) || [],
+    };
+
+    return c.json({ bookmark: updated, message: 'Preview extracted' }, 200);
+  } catch (error) {
+    console.error('Error in extract/preview:', error);
+    return c.json({ error: 'Failed to extract preview', details: String(error) }, 500);
   }
 });
 

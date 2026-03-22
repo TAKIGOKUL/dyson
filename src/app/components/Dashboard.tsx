@@ -47,6 +47,7 @@ export function Dashboard() {
   const [analyzingIds, setAnalyzingIds] = useState<Set<string>>(new Set());
   const [extractUrl, setExtractUrl] = useState('');
   const [extractingUrl, setExtractingUrl] = useState(false);
+  const [extractingPreview, setExtractingPreview] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isBulkDeleteDialogOpen, setIsBulkDeleteDialogOpen] = useState(false);
   const [openDescId, setOpenDescId] = useState<string | null>(null);
@@ -483,12 +484,37 @@ export function Dashboard() {
               <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4 min-w-0">
                 <div className="space-y-2">
                   <Label htmlFor="s_url">URL</Label>
-                  <Input
-                    id="s_url"
-                    className="w-full"
-                    value={newBookmark.url}
-                    onChange={(e) => setNewBookmark({ ...newBookmark, url: e.target.value })}
-                  />
+                  <div className="flex gap-2">
+                    <Input
+                      id="s_url"
+                      className="w-full"
+                      value={newBookmark.url}
+                      onChange={(e) => setNewBookmark({ ...newBookmark, url: e.target.value })}
+                    />
+                    <Button 
+                      variant="secondary" 
+                      disabled={!newBookmark.url || extractingPreview}
+                      onClick={async () => {
+                        try {
+                          setExtractingPreview(true);
+                          const res: any = await extractionAPI.extractPreview(newBookmark.url);
+                          setNewBookmark(prev => ({
+                            ...prev,
+                            title: res.bookmark?.title || prev.title,
+                            description: res.bookmark?.description || prev.description,
+                            ...(res.bookmark?.aiAnalysis && { aiAnalysis: res.bookmark.aiAnalysis }),
+                          }));
+                          toast.success('Extracted info from URL!');
+                        } catch (err) {
+                          toast.error('Failed to extract info.');
+                        } finally {
+                          setExtractingPreview(false);
+                        }
+                      }}
+                    >
+                      {extractingPreview ? <div className="size-4 animate-spin rounded-full border-b-2 border-primary" /> : <Sparkles className="size-4" />}
+                    </Button>
+                  </div>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="s_title">Title / Name</Label>
@@ -532,19 +558,24 @@ export function Dashboard() {
                      btn.textContent = 'Saving…';
                      try {
                        const hasUrl = !!newBookmark.url?.trim();
-                       if (hasUrl) {
-                         // Route through server extract+AI — instant save, AI enriches in background
+                       const payload: any = { ...newBookmark, source: 'manual' };
+                       if (reminderDate) {
+                         payload.aiAnalysis = { 
+                           ...(payload.aiAnalysis || {}), 
+                           deadline: new Date(reminderDate).toLocaleString() 
+                         };
+                       }
+
+                       // If they haven't run the preview generator but have a URL, run the background extractor 
+                       // otherwise save the populated form fields directly
+                       if (hasUrl && !(newBookmark as any).aiAnalysis) {
                          await extractionAPI.fromUrl(newBookmark.url.trim());
-                         toast.success('Saved! AI is analyzing in the background — check back in a moment.');
+                         toast.success('Saved! AI is analyzing in the background.');
                        } else {
-                         // No URL (file-only share) — plain save
-                         const payload: any = { ...newBookmark, source: 'manual' };
-                         if (reminderDate) {
-                           payload.aiAnalysis = { deadline: new Date(reminderDate).toLocaleString() };
-                         }
                          await bookmarksAPI.create(payload);
                          toast.success(reminderDate ? 'Saved with reminder!' : 'Shared item saved!');
                        }
+
                        setIsShareReminderOpen(false);
                        setReminderDate('');
                        await loadData();
