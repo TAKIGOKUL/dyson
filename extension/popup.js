@@ -14,7 +14,7 @@ function showStatus(msg, type = 'success') {
   el.className = `status-msg show ${type}`;
   setTimeout(() => { el.className = 'status-msg'; }, 4000);
 }
-
+//mmc
 function setLoading(btn, loading, label) {
   if (loading) {
     btn.disabled = true;
