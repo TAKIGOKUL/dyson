@@ -82,6 +82,17 @@ export function Dashboard() {
             let finalUrl = data.url || '';
             let finalTitle = data.title || 'Shared via Application';
             let finalDesc = data.text || '';
+
+            // Handle mobile share intents (like Instagram) that dump URLs into text boundaries
+            if (!finalUrl) {
+              const urlRegex = /(https?:\/\/[^\s]+)/;
+              const match = finalDesc.match(urlRegex) || finalTitle.match(urlRegex);
+              if (match) {
+                finalUrl = match[0];
+                finalDesc = finalDesc.replace(finalUrl, '').trim();
+                finalTitle = finalTitle.replace(finalUrl, '').trim() || 'Shared via Application';
+              }
+            }
             
             if (hasFiles) {
               const file = data.files[0];
