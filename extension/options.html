@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Smart Bookmarks — Settings</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      background: #0f0f17; color: #e8e8f0;
+      min-height: 100vh; padding: 40px 20px;
+      display: flex; justify-content: center;
+    }
+    .container { max-width: 540px; width: 100%; }
+    .logo-row { display: flex; align-items: center; gap: 14px; margin-bottom: 32px; }
+    .logo { width: 48px; height: 48px; border-radius: 12px; object-fit: cover; }
+    h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+    .subtitle { font-size: 13px; color: #7a7a9a; margin-top: 2px; }
+
+    .section {
+      background: #16161f; border: 1px solid #2a2a3e;
+      border-radius: 12px; padding: 20px; margin-bottom: 16px;
+    }
+    .section-title { font-size: 11px; font-weight: 700; color: #7a7a9a; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 14px; }
+
+    .field { margin-bottom: 14px; }
+    .field:last-child { margin-bottom: 0; }
+    label { font-size: 12px; font-weight: 600; color: #a8a8c0; display: block; margin-bottom: 5px; }
+    input[type="text"], input[type="url"] {
+      width: 100%; background: #0f0f17; border: 1px solid #2a2a3e;
+      color: #e8e8f0; border-radius: 8px; padding: 9px 12px;
+      font-size: 13px; font-family: inherit; outline: none; transition: border-color 0.15s;
+    }
+    input:focus { border-color: #7c3aed; }
+    .helper { font-size: 11px; color: #7a7a9a; margin-top: 4px; }
+
+    .btn {
+      background: #7c3aed; color: #fff; border: none; border-radius: 9px;
+      padding: 10px 20px; font-size: 13px; font-weight: 700; cursor: pointer;
+      font-family: inherit; transition: all 0.15s;
+    }
+    .btn:hover { background: #6d28d9; }
+
+    .shortcut-list { display: flex; flex-direction: column; gap: 10px; }
+    .shortcut-row { display: flex; justify-content: space-between; align-items: center; }
+    .shortcut-desc { font-size: 13px; color: #c8c8e0; }
+    .shortcut-keys { display: flex; gap: 4px; }
+    kbd {
+      background: #1e1e2e; border: 1px solid #2a2a3e; border-radius: 5px;
+      padding: 3px 8px; font-size: 11px; font-family: monospace; color: #a8a8c0;
+    }
+
+    .status { font-size: 12px; margin-top: 10px; color: #10b981; min-height: 18px; }
+
+    .about-row { display: flex; justify-content: space-between; font-size: 12px; color: #7a7a9a; padding: 4px 0; border-bottom: 1px solid #2a2a3e; }
+    .about-row:last-child { border-bottom: none; }
+    .about-val { color: #c8c8e0; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <div class="logo-row">
+    <img src="icons/icon128.png" class="logo" alt="logo" />
+    <div>
+      <h1>Smart Bookmarks</h1>
+      <div class="subtitle">Extension Settings · ◝(ᵔᵕᵔ)◜</div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">App Connection</div>
+    <div class="field">
+      <label>Dashboard URL</label>
+      <input type="url" id="dashUrl" placeholder="https://your-app.netlify.app" />
+      <div class="helper">The URL where your Smart Bookmarks app is deployed.</div>
+    </div>
+    <button class="btn" id="saveSettings">Save Settings</button>
+    <div class="status" id="saveStatus"></div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">Keyboard Shortcuts</div>
+    <div class="shortcut-list">
+      <div class="shortcut-row">
+        <span class="shortcut-desc">Quick-save current page</span>
+        <div class="shortcut-keys"><kbd>Alt</kbd><kbd>B</kbd></div>
+      </div>
+      <div class="shortcut-row">
+        <span class="shortcut-desc">Open extension popup</span>
+        <div class="shortcut-keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>S</kbd></div>
+      </div>
+    </div>
+    <div class="helper" style="margin-top:10px">Tip: You can customize the popup shortcut in <strong>chrome://extensions/shortcuts</strong></div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">About</div>
+    <div class="about-row"><span>Version</span><span class="about-val">1.0.0</span></div>
+    <div class="about-row"><span>API Endpoint</span><span class="about-val">Supabase Edge Functions</span></div>
+    <div class="about-row"><span>AI Engine</span><span class="about-val">Google Gemini 1.5 Flash</span></div>
+    <div class="about-row"><span>Manifest</span><span class="about-val">v3</span></div>
+    <div class="about-row"><span>Browsers</span><span class="about-val">Chrome, Edge, Brave, Arc</span></div>
+  </div>
+</div>
+
+<script>
+  const dashInput = document.getElementById('dashUrl');
+  const saveBtn = document.getElementById('saveSettings');
+  const saveStatus = document.getElementById('saveStatus');
+
+  // Load stored settings
+  chrome.storage.sync.get(['dashUrl'], (data) => {
+    if (data.dashUrl) dashInput.value = data.dashUrl;
+  });
+
+  saveBtn.addEventListener('click', () => {
+    const url = dashInput.value.trim();
+    chrome.storage.sync.set({ dashUrl: url }, () => {
+      saveStatus.textContent = '✅ Settings saved!';
+      setTimeout(() => { saveStatus.textContent = ''; }, 3000);
+    });
+  });
+</script>
+</body>
+</html>

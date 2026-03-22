@@ -65,121 +65,145 @@ interface Category {
 // GEMINI AI INTEGRATION
 // ============================================================================
 
+// AbortController-based timeout wrapper
+function withTimeout<T>(promise: Promise<T>, ms: number, label = 'operation'): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  return promise.finally(() => clearTimeout(timer)).catch((e) => {
+    if (e?.name === 'AbortError') throw new Error(`${label} timed out after ${ms}ms`);
+    throw e;
+  });
+}
+
+// Fast base64 encoder that avoids char-by-char string concatenation (which hangs on large images)
+function arrayBufferToBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  const chunkSize = 8192;
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
 async function analyzeWithGemini(bookmark: Bookmark): Promise<any> {
   const apiKey = Deno.env.get('GEMINI_API_KEY');
-  
-  if (!apiKey) {
-    throw new Error('GEMINI_API_KEY not configured');
-  }
+  if (!apiKey) throw new Error('GEMINI_API_KEY not configured');
 
-  const prompt = `Analyze this bookmarked content and extract job/opportunity details along with general categorization:
+  const metaExtra = [
+    bookmark.metadata?.author    ? `Author: ${bookmark.metadata.author}`       : '',
+    bookmark.metadata?.postDate  ? `Posted: ${bookmark.metadata.postDate}`      : '',
+    bookmark.metadata?.likes != null    ? `Likes: ${bookmark.metadata.likes}`   : '',
+    bookmark.metadata?.comments != null ? `Comments: ${bookmark.metadata.comments}` : '',
+  ].filter(Boolean).join('\n');
+
+  const textPrompt = `Analyze this bookmarked content and extract job/opportunity details along with general categorization.
+${metaExtra ? `\nAdditional metadata:\n${metaExtra}` : ''}
 
 Title: ${bookmark.title}
 Description: ${bookmark.description || 'N/A'}
 URL: ${bookmark.url}
 Source: ${bookmark.source}
 
-Please provide:
-1. Position or Job Title (extract the position name if it's a job or opportunity. Leave empty string if n/a)
-2. Company or Source Name (extract the company or organization. Leave empty string if n/a)
-3. Deadline or Application Date (if mentioned. Leave empty string if n/a)
-4. A brief description of the position or general summary (2-3 sentences)
-5. Suggested categories (Strictly select 1-3 categories ONLY from this list: "Event", "Internship", "Job", "Resources". Choose the best matches. Do not make up new categories.)
-6. Sentiment (positive, neutral, negative, or inspirational)
-7. Main topics discussed
+${bookmark.metadata?.imageUrl ? 'An image is attached — use its visual content to improve the title and description where the text alone is insufficient.' : ''}
 
-Return strictly as JSON with exactly this structure:
+Please provide:
+1. Position or Job Title (if job/opportunity, else leave empty)
+2. Company or Source Name (else leave empty)
+3. Deadline or Application Date (if mentioned, else leave empty)
+4. A brief, apt summary (2-3 sentences) — use image context if attached
+5. A sharp, accurate title for this content
+6. Suggested categories — pick 1-3 ONLY from: "Event", "Internship", "Job", "Resources"
+7. Sentiment: positive / neutral / negative / inspirational
+8. Main topics
+
+Return ONLY valid JSON:
 {
-  "position": "...",
-  "company": "...",
-  "deadline": "...",
-  "summary": "...",
-  "suggestedCategories": ["...", "..."],
-  "sentiment": "...",
-  "topics": ["...", "..."]
+  "position": "",
+  "company": "",
+  "deadline": "",
+  "summary": "",
+  "title": "",
+  "suggestedCategories": [],
+  "sentiment": "",
+  "topics": []
 }`;
 
+  // ── Optional: attach og:image as multimodal part (with strict 5 s timeout) ──
+  const parts: any[] = [{ text: textPrompt }];
+  if (bookmark.metadata?.imageUrl) {
+    try {
+      const imgCtrl = new AbortController();
+      const imgTimer = setTimeout(() => imgCtrl.abort(), 5000);
+      const imgRes = await fetch(bookmark.metadata.imageUrl, { signal: imgCtrl.signal }).finally(() => clearTimeout(imgTimer));
+      if (imgRes.ok) {
+        const buf = await imgRes.arrayBuffer();
+        // Skip huge images (> 2 MB) to avoid blowing the Gemini payload limit
+        if (buf.byteLength < 2 * 1024 * 1024) {
+          const base64 = arrayBufferToBase64(buf);
+          const mime = (imgRes.headers.get('content-type') || 'image/jpeg').split(';')[0];
+          parts.push({ inlineData: { mimeType: mime, data: base64 } });
+        }
+      }
+    } catch (imgErr) {
+      console.warn('og:image fetch skipped (timeout or error):', (imgErr as Error).message);
+    }
+  }
+
+  // ── Call Gemini with a 25 s timeout ──
   try {
+    const geminiCtrl = new AbortController();
+    const geminiTimer = setTimeout(() => geminiCtrl.abort(), 25000);
     const response = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`,
       {
         method: 'POST',
+        signal: geminiCtrl.signal,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          contents: [{
-            parts: [{ text: prompt }]
-          }],
-          generationConfig: {
-            temperature: 0.1,
-            maxOutputTokens: 1024
-          }
+          contents: [{ parts }],
+          generationConfig: { temperature: 0.1, maxOutputTokens: 1024 }
         })
       }
-    );
+    ).finally(() => clearTimeout(geminiTimer));
 
     if (!response.ok) {
       const errorText = await response.text();
       console.error('Gemini API error:', errorText);
-      throw new Error(`Gemini API error: ${response.status} - ${errorText}`);
+      throw new Error(`Gemini API error: ${response.status}`);
     }
 
     const data = await response.json();
     const text = data.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
-    
-    // Extract JSON robustly
+
     let jsonText = text.trim();
     if (jsonText.startsWith('```')) {
       jsonText = jsonText.replace(/^```[a-zA-Z]*\n?/, '').replace(/\n?```$/, '').trim();
     }
-    
-    // Fallback extraction if there's text surrounding the JSON
     if (!jsonText.startsWith('{')) {
-       const jsonMatch = jsonText.match(/\{[\s\S]*\}/);
-       if (jsonMatch) {
-         jsonText = jsonMatch[0];
-       } else {
-         jsonText = '{}';
-       }
+      const m = jsonText.match(/\{[\s\S]*\}/);
+      jsonText = m ? m[0] : '{}';
     }
-    
-    // Remove literal newlines that break standard JSON parsers
-    jsonText = jsonText.replace(/[\n\r]/g, ' ');
+    jsonText = jsonText.replace(/[\n\r]/g, ' ').replace(/,\s*([\}\]])/g, '$1');
 
-    // Remove any trailing commas that break strict JSON parsing
-    jsonText = jsonText.replace(/,\s*([\}\]])/g, '$1');
-    
     try {
       return JSON.parse(jsonText);
-    } catch (parseErr) {
-      console.warn('JSON parsing failed. Falling back to Regex extraction.', parseErr);
-      const extractStr = (key: string) => {
-        const match = text.match(new RegExp(`"${key}"\\s*:\\s*"([^"]*)"`));
-        return match ? match[1] : '';
-      };
+    } catch {
+      const extractStr = (key: string) => (text.match(new RegExp(`"${key}"\\s*:\\s*"([^"]*)"`)) || [])[1] || '';
       const extractArr = (key: string) => {
-        const match = text.match(new RegExp(`"${key}"\\s*:\\s*\\[([^\\]]*)\\]`));
-        if (!match) return [];
-        return match[1].split(',').map(s => s.replace(/["\n\r]/g, '').trim()).filter(Boolean);
+        const m = text.match(new RegExp(`"${key}"\\s*:\\s*\\[([^\\]]*)\\]`));
+        return m ? m[1].split(',').map((s: string) => s.replace(/["\n\r]/g, '').trim()).filter(Boolean) : [];
       };
       return {
-        position: extractStr("position"),
-        company: extractStr("company"),
-        deadline: extractStr("deadline"),
-        summary: extractStr("summary"),
-        suggestedCategories: extractArr("suggestedCategories"),
-        sentiment: extractStr("sentiment"),
-        topics: extractArr("topics")
+        position: extractStr('position'), company: extractStr('company'),
+        deadline: extractStr('deadline'), summary: extractStr('summary'),
+        title: extractStr('title'), suggestedCategories: extractArr('suggestedCategories'),
+        sentiment: extractStr('sentiment'), topics: extractArr('topics'),
       };
     }
   } catch (error) {
-    console.error('Error analyzing with Gemini:', error);
-    // Return default analysis on error
-    return {
-      summary: 'AI analysis temporarily unavailable',
-      suggestedCategories: ['Resources'],
-      sentiment: 'neutral',
-      topics: []
-    };
+    console.error('Gemini analysis error:', (error as Error).message);
+    return { summary: 'AI analysis temporarily unavailable', suggestedCategories: ['Resources'], sentiment: 'neutral', topics: [] };
   }
 }
 
@@ -313,10 +337,14 @@ app.get("/server/bookmarks", async (c) => {
       );
     }
 
-    // Sort by most recent first
-    filteredBookmarks.sort((a, b) => 
-      new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-    );
+    // Sort: bookmarks with a deadline come first (nearest deadline first),
+    // then the rest sorted by most recently created.
+    filteredBookmarks.sort((a, b) => {
+      const deadlineA = a.aiAnalysis?.deadline ? new Date(a.aiAnalysis.deadline).getTime() : Infinity;
+      const deadlineB = b.aiAnalysis?.deadline ? new Date(b.aiAnalysis.deadline).getTime() : Infinity;
+      if (deadlineA !== deadlineB) return deadlineA - deadlineB;
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    });
 
     return c.json({ bookmarks: filteredBookmarks, count: filteredBookmarks.length });
   } catch (error) {
@@ -434,10 +462,15 @@ app.post("/server/bookmarks/:id/analyze", async (c) => {
 
     const updatedBookmark: Bookmark = {
       ...bookmark,
-      // Completely rewrite and sync the Title and Desc with the AI's output
-      title: analysis.position || bookmark.title,
+      // Use AI-generated title (from image + metadata) if available, fall back to position or original
+      title: analysis.title || analysis.position || bookmark.title,
       description: analysis.summary || bookmark.description,
       aiAnalysis: analysis,
+      // Sync categories from AI suggestion when not already set
+      categories: bookmark.categories.length > 0
+        ? bookmark.categories
+        : (analysis.suggestedCategories?.slice(0, 3) || []),
+      tags: [],
       updatedAt: new Date().toISOString()
     };
 
@@ -522,11 +555,29 @@ app.post("/server/bookmarks/bulk-analyze", async (c) => {
 // ROUTES - CATEGORIES
 // ============================================================================
 
-// Get all categories
+// Default category definitions
+const DEFAULT_CATEGORIES: Omit<Category, 'createdAt'>[] = [
+  { id: 'cat-default-1', name: 'Event',      color: '#3b82f6', description: 'Upcoming events and webinars' },
+  { id: 'cat-default-2', name: 'Internship', color: '#10b981', description: 'Internship opportunities' },
+  { id: 'cat-default-3', name: 'Job',        color: '#f59e0b', description: 'Full-time and part-time jobs' },
+  { id: 'cat-default-4', name: 'Resources',  color: '#8b5cf6', description: 'Helpful tools and articles' },
+];
+
+// Get all categories — seed defaults if KV is empty
 app.get("/server/categories", async (c) => {
   try {
-    const categories = await kv.getByPrefix<Category>('category:');
-    
+    let categories = await kv.getByPrefix<Category>('category:');
+
+    // Seed defaults if none exist yet
+    if (categories.length === 0) {
+      const now = new Date().toISOString();
+      for (const def of DEFAULT_CATEGORIES) {
+        const cat: Category = { ...def, createdAt: now };
+        await kv.set(`category:${def.id}`, cat);
+        categories.push(cat);
+      }
+    }
+
     // Sort alphabetically
     categories.sort((a, b) => a.name.localeCompare(b.name));
 
@@ -673,71 +724,102 @@ app.post("/server/extract/instagram", async (c) => {
 });
 
 // Extract from URL
+// Strategy: save bookmark immediately with scraped metadata, then fire-and-forget AI analysis.
+// This means the extension/client gets a fast response (~1-2 s) while AI runs in the background.
 app.post("/server/extract/url", async (c) => {
   try {
     const { url } = await c.req.json();
     if (!url) return c.json({ error: 'URL is required' }, 400);
 
-    const response = await fetch(url, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36',
-        'Accept': 'text/html,application/xhtml+xml,application/xml;'
-      }
-    });
-
     let title = url;
     let description = '';
     let imageUrl: string | undefined = undefined;
 
-    if (!response.ok) {
-      console.warn(`Failed to fetch URL: ${response.status}. Falling back to analyzing URL string alone.`);
-      // Extract rough title from URL if possible
-      const urlParts = url.split('/');
-      title = urlParts[urlParts.length - 1].replace(/-/g, ' ') || url;
-    } else {
-      const html = await response.text();
-      
-      const titleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i);
-      title = titleMatch ? titleMatch[1].trim() : url;
+    // ── Fetch the page HTML with a 10 s timeout ──
+    try {
+      const htmlCtrl = new AbortController();
+      const htmlTimer = setTimeout(() => htmlCtrl.abort(), 10000);
+      const response = await fetch(url, {
+        signal: htmlCtrl.signal,
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+          'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        }
+      }).finally(() => clearTimeout(htmlTimer));
 
-      const descMatch = html.match(/<meta[^>]*name=["']description["'][^>]*content=["']([^"']*)["'][^>]*>/i) || 
-                        html.match(/<meta[^>]*content=["']([^"']*)["'][^>]*name=["']description["'][^>]*>/i) ||
-                        html.match(/<meta[^>]*property=["']og:description["'][^>]*content=["']([^"']*)["'][^>]*>/i);
-      description = descMatch ? descMatch[1].trim() : '';
+      if (response.ok) {
+        const html = await response.text();
 
-      const imgMatch = html.match(/<meta[^>]*property=["']og:image["'][^>]*content=["']([^"']*)["'][^>]*>/i) ||
-                      html.match(/<meta[^>]*content=["']([^"']*)["'][^>]*property=["']og:image["'][^>]*>/i);
-      imageUrl = imgMatch ? imgMatch[1].trim() : undefined;
+        const titleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i)
+          || html.match(/<meta[^>]*property=["']og:title["'][^>]*content=["']([^"']*)["'][^>]*>/i);
+        title = titleMatch ? titleMatch[1].trim() : url;
+
+        const descMatch =
+          html.match(/<meta[^>]*property=["']og:description["'][^>]*content=["']([^"']*)["'][^>]*>/i) ||
+          html.match(/<meta[^>]*content=["']([^"']*)["'][^>]*property=["']og:description["'][^>]*>/i) ||
+          html.match(/<meta[^>]*name=["']description["'][^>]*content=["']([^"']*)["'][^>]*>/i) ||
+          html.match(/<meta[^>]*content=["']([^"']*)["'][^>]*name=["']description["'][^>]*>/i);
+        description = descMatch ? descMatch[1].trim() : '';
+
+        const imgMatch =
+          html.match(/<meta[^>]*property=["']og:image["'][^>]*content=["']([^"']*)["'][^>]*>/i) ||
+          html.match(/<meta[^>]*content=["']([^"']*)["'][^>]*property=["']og:image["'][^>]*>/i);
+        imageUrl = imgMatch ? imgMatch[1].trim() : undefined;
+      } else {
+        console.warn(`URL fetch returned ${response.status}, using URL slug as title`);
+        const slug = url.split('/').filter(Boolean).pop() || url;
+        title = slug.replace(/[-_]/g, ' ');
+      }
+    } catch (fetchErr) {
+      console.warn('URL fetch failed/timed out:', (fetchErr as Error).message);
+      const slug = url.split('/').filter(Boolean).pop() || url;
+      title = slug.replace(/[-_]/g, ' ');
     }
 
     const id = `manual-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
     const bookmark: Bookmark = {
       id,
       url,
-      title: title.length > 200 ? title.substring(0, 200) + '...' : title,
-      description: description.length > 2000 ? description.substring(0, 2000) + '...' : description,
+      title: title.substring(0, 200),
+      description: description.substring(0, 2000),
       source: 'manual',
       categories: [],
       tags: [],
       metadata: imageUrl ? { imageUrl } : {},
       createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString()
+      updatedAt: new Date().toISOString(),
     };
 
-    // Automatically analyze the scraped data
-    const analysis = await analyzeWithGemini(bookmark);
-    const updatedBookmark: Bookmark = {
-      ...bookmark,
-      aiAnalysis: analysis,
-      categories: analysis.suggestedCategories?.slice(0, 3) || [],
-      updatedAt: new Date().toISOString()
-    };
+    // ── Save immediately so the client gets a fast response ──
+    await kv.set(`bookmark:${id}`, bookmark);
 
-    await kv.set(`bookmark:${id}`, updatedBookmark);
+    // ── Fire-and-forget AI analysis (runs after response is sent) ──
+    // Using EdgeRuntime.waitUntil keeps the task alive after the response.
+    const analyzeTask = (async () => {
+      try {
+        const analysis = await analyzeWithGemini(bookmark);
+        const updated: Bookmark = {
+          ...bookmark,
+          title: analysis.title || analysis.position || bookmark.title,
+          description: analysis.summary || bookmark.description,
+          aiAnalysis: analysis,
+          categories: analysis.suggestedCategories?.slice(0, 3) || [],
+          tags: [],
+          updatedAt: new Date().toISOString(),
+        };
+        await kv.set(`bookmark:${id}`, updated);
+        console.log(`Background analysis done for ${id}`);
+      } catch (err) {
+        console.error(`Background analysis failed for ${id}:`, err);
+      }
+    })();
 
-    return c.json({ bookmark: updatedBookmark, message: 'Extracted successfully' }, 201);
+    // Attach to the request context so Deno/CF keeps the promise alive
+    try { (c.executionCtx as any)?.waitUntil?.(analyzeTask); } catch { /* not available in all runtimes */ }
+
+    return c.json({ bookmark, message: 'Saved! AI analysis running in background.' }, 201);
   } catch (error) {
-    console.error('Error extracting URL:', error);
+    console.error('Error in extract/url:', error);
     return c.json({ error: 'Failed to extract URL', details: String(error) }, 500);
   }
 });

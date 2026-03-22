@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart Bookmarks</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0f0f17;
+      --bg2: #16161f;
+      --bg3: #1e1e2e;
+      --border: #2a2a3e;
+      --primary: #7c3aed;
+      --primary-light: #a78bfa;
+      --primary-dim: rgba(124,58,237,0.15);
+      --text: #e8e8f0;
+      --muted: #7a7a9a;
+      --success: #10b981;
+      --error: #ef4444;
+      --yellow: #f59e0b;
+      --radius: 10px;
+    }
+
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      width: 380px;
+      min-height: 520px;
+      max-height: 600px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* ── HEADER ── */
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 16px 10px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg2);
+      flex-shrink: 0;
+    }
+    .header-left { display: flex; align-items: center; gap: 10px; }
+    .logo { width: 34px; height: 34px; border-radius: 9px; object-fit: cover; }
+    .header-title { font-size: 15px; font-weight: 700; letter-spacing: -0.02em; }
+    .header-sub { font-size: 10px; color: var(--muted); margin-top: 1px; }
+    .header-actions { display: flex; gap: 6px; align-items: center; }
+    .icon-btn {
+      background: none; border: 1px solid var(--border);
+      color: var(--muted); cursor: pointer; border-radius: 7px;
+      width: 30px; height: 30px; display: flex; align-items: center;
+      justify-content: center; font-size: 14px; transition: all 0.15s;
+    }
+    .icon-btn:hover { background: var(--bg3); color: var(--text); border-color: var(--primary); }
+
+    /* ── TABS ── */
+    .tabs {
+      display: flex;
+      background: var(--bg2);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .tab {
+      flex: 1; padding: 9px 4px; font-size: 12px; font-weight: 600;
+      cursor: pointer; border: none; background: none; color: var(--muted);
+      transition: all 0.15s; position: relative; letter-spacing: 0.01em;
+    }
+    .tab.active { color: var(--primary-light); }
+    .tab.active::after {
+      content: ''; position: absolute; bottom: 0; left: 10%; right: 10%;
+      height: 2px; background: var(--primary); border-radius: 2px 2px 0 0;
+    }
+    .tab:hover:not(.active) { color: var(--text); }
+
+    /* ── CONTENT PANELS ── */
+    .panels { flex: 1; overflow: hidden; display: flex; flex-direction: column; }
+    .panel { display: none; flex-direction: column; flex: 1; overflow: hidden; }
+    .panel.active { display: flex; }
+
+    /* ── SAVE PANEL ── */
+    .save-panel { padding: 14px 16px; gap: 10px; overflow-y: auto; }
+
+    .page-preview {
+      display: flex; gap: 10px; align-items: flex-start;
+      background: var(--bg2); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 10px; margin-bottom: 2px;
+    }
+    .preview-img {
+      width: 56px; height: 42px; border-radius: 6px; object-fit: cover;
+      flex-shrink: 0; background: var(--bg3);
+    }
+    .preview-img.hidden { display: none; }
+    .preview-text { flex: 1; min-width: 0; }
+    .preview-title {
+      font-size: 12px; font-weight: 600; line-clamp: 2;
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; color: var(--text); line-height: 1.4;
+    }
+    .preview-url {
+      font-size: 10px; color: var(--muted); margin-top: 3px;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .source-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 4px; }
+
+    .form-group { display: flex; flex-direction: column; gap: 4px; }
+    .form-label { font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+    .form-input, .form-textarea {
+      background: var(--bg2); border: 1px solid var(--border);
+      color: var(--text); border-radius: 8px; padding: 8px 10px;
+      font-size: 13px; font-family: inherit; outline: none; transition: border-color 0.15s;
+      width: 100%;
+    }
+    .form-input:focus, .form-textarea:focus { border-color: var(--primary); }
+    .form-textarea { resize: none; height: 72px; line-height: 1.5; }
+
+    .categories-row { display: flex; flex-wrap: wrap; gap: 6px; }
+    .cat-chip {
+      padding: 4px 10px; border-radius: 20px; font-size: 11px; font-weight: 600;
+      cursor: pointer; border: 1.5px solid var(--border); color: var(--muted);
+      background: transparent; transition: all 0.15s; user-select: none;
+    }
+    .cat-chip.selected { color: #fff; border-color: transparent; }
+    .cat-chip[data-cat="Event"].selected { background: #3b82f6; }
+    .cat-chip[data-cat="Internship"].selected { background: #10b981; }
+    .cat-chip[data-cat="Job"].selected { background: #f59e0b; }
+    .cat-chip[data-cat="Resources"].selected { background: #8b5cf6; }
+
+    .btn {
+      border: none; border-radius: 9px; padding: 10px 18px;
+      font-size: 13px; font-weight: 700; cursor: pointer;
+      transition: all 0.15s; font-family: inherit; letter-spacing: 0.01em;
+      display: flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    .btn-primary { background: var(--primary); color: #fff; width: 100%; }
+    .btn-primary:hover { background: #6d28d9; transform: translateY(-1px); box-shadow: 0 4px 16px rgba(124,58,237,0.4); }
+    .btn-primary:active { transform: translateY(0); }
+    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; }
+    .btn-secondary { background: var(--bg2); color: var(--text); border: 1px solid var(--border); flex: 1; }
+    .btn-secondary:hover { background: var(--bg3); border-color: var(--primary); }
+
+    .btn-row { display: flex; gap: 8px; }
+
+    .status-msg {
+      font-size: 12px; padding: 8px 12px; border-radius: 8px;
+      display: none; align-items: center; gap: 6px;
+    }
+    .status-msg.show { display: flex; }
+    .status-msg.success { background: rgba(16,185,129,0.1); color: var(--success); border: 1px solid rgba(16,185,129,0.2); }
+    .status-msg.error { background: rgba(239,68,68,0.1); color: var(--error); border: 1px solid rgba(239,68,68,0.2); }
+
+    .spinner {
+      width: 14px; height: 14px; border: 2px solid rgba(255,255,255,0.3);
+      border-top-color: #fff; border-radius: 50%; animation: spin 0.7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── RECENT PANEL ── */
+    .recent-panel { overflow: hidden; display: flex; flex-direction: column; }
+    .search-bar { padding: 10px 12px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+    .search-input {
+      width: 100%; background: var(--bg2); border: 1px solid var(--border);
+      color: var(--text); border-radius: 8px; padding: 7px 10px 7px 32px;
+      font-size: 12px; font-family: inherit; outline: none; transition: border-color 0.15s;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%237a7a9a' stroke-width='2'%3E%3Ccircle cx='11' cy='11' r='8'/%3E%3Cpath d='M21 21l-4.35-4.35'/%3E%3C/svg%3E");
+      background-repeat: no-repeat; background-position: 10px center;
+    }
+    .search-input:focus { border-color: var(--primary); }
+
+    .bookmarks-list { flex: 1; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+    .bookmarks-list::-webkit-scrollbar { width: 4px; }
+    .bookmarks-list::-webkit-scrollbar-track { background: transparent; }
+    .bookmarks-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+    .bm-card {
+      background: var(--bg2); border: 1px solid var(--border);
+      border-radius: 9px; padding: 10px 12px; cursor: pointer;
+      transition: all 0.15s; position: relative; overflow: hidden;
+    }
+    .bm-card:hover { border-color: var(--primary); background: var(--bg3); }
+    .bm-card::before {
+      content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
+      background: var(--primary); opacity: 0; transition: opacity 0.15s;
+    }
+    .bm-card:hover::before { opacity: 1; }
+    .bm-card-title { font-size: 12px; font-weight: 600; color: var(--text); line-height: 1.4; margin-bottom: 3px; }
+    .bm-card-meta { font-size: 10px; color: var(--muted); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .bm-card-url { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 200px; }
+    .bm-cat-tag {
+      padding: 1px 7px; border-radius: 10px; font-size: 9px; font-weight: 700;
+      background: var(--primary-dim); color: var(--primary-light);
+    }
+    .deadline-badge {
+      padding: 1px 7px; border-radius: 10px; font-size: 9px; font-weight: 700;
+      background: rgba(239,68,68,0.15); color: #f87171;
+    }
+    .empty-state { text-align: center; padding: 40px 20px; color: var(--muted); }
+    .empty-state .emoji { font-size: 32px; margin-bottom: 12px; }
+    .empty-state p { font-size: 12px; line-height: 1.6; }
+
+    .loading-state { display: flex; align-items: center; justify-content: center; padding: 40px; }
+    .loading-spinner {
+      width: 24px; height: 24px; border: 2px solid var(--border);
+      border-top-color: var(--primary); border-radius: 50%; animation: spin 0.7s linear infinite;
+    }
+
+    /* ── OPTIONS SHORTCUT ── */
+    .footer {
+      padding: 8px 14px; border-top: 1px solid var(--border); background: var(--bg2);
+      display: flex; justify-content: space-between; align-items: center; flex-shrink: 0;
+    }
+    .footer-text { font-size: 10px; color: var(--muted); }
+    .footer-link { font-size: 10px; color: var(--primary-light); cursor: pointer; text-decoration: none; }
+    .footer-link:hover { text-decoration: underline; }
+    .kbd {
+      display: inline-block; background: var(--bg3); border: 1px solid var(--border);
+      border-radius: 4px; padding: 1px 5px; font-size: 9px; font-family: monospace;
+      color: var(--muted); margin-left: 2px;
+    }
+  </style>
+</head>
+<body>
+
+<!-- HEADER -->
+<div class="header">
+  <div class="header-left">
+    <img src="icons/icon128.png" class="logo" alt="logo" />
+    <div>
+      <div class="header-title">Smart Bookmarks</div>
+      <div class="header-sub">AI-Powered · ◝(ᵔᵕᵔ)◜</div>
+    </div>
+  </div>
+  <div class="header-actions">
+    <button class="icon-btn" id="openDashboard" title="Open Dashboard">↗</button>
+    <button class="icon-btn" id="openOptions" title="Settings">⚙</button>
+  </div>
+</div>
+
+<!-- TABS -->
+<div class="tabs">
+  <button class="tab active" data-tab="save">💾 Save Page</button>
+  <button class="tab" data-tab="recent">📚 Recent</button>
+</div>
+
+<!-- PANELS -->
+<div class="panels">
+
+  <!-- SAVE TAB -->
+  <div class="panel active save-panel" id="panel-save">
+
+    <!-- Page Preview -->
+    <div class="page-preview" id="pagePreview">
+      <img class="preview-img hidden" id="previewImg" alt="" />
+      <div class="preview-text">
+        <div class="preview-title" id="previewTitle">Loading page info…</div>
+        <div class="preview-url" id="previewUrl"></div>
+      </div>
+    </div>
+
+    <!-- Title field -->
+    <div class="form-group">
+      <label class="form-label">Title</label>
+      <input class="form-input" id="bm-title" type="text" placeholder="Bookmark title" />
+    </div>
+
+    <!-- Description field -->
+    <div class="form-group">
+      <label class="form-label">Notes</label>
+      <textarea class="form-textarea" id="bm-desc" placeholder="Optional notes…"></textarea>
+    </div>
+
+    <!-- Category chips -->
+    <div class="form-group">
+      <label class="form-label">Category</label>
+      <div class="categories-row">
+        <button class="cat-chip" data-cat="Event">📅 Event</button>
+        <button class="cat-chip" data-cat="Internship">🎓 Internship</button>
+        <button class="cat-chip" data-cat="Job">💼 Job</button>
+        <button class="cat-chip" data-cat="Resources">📖 Resources</button>
+      </div>
+    </div>
+
+    <!-- Status -->
+    <div class="status-msg" id="statusMsg"></div>
+
+    <!-- Action buttons -->
+    <div class="btn-row">
+      <button class="btn btn-secondary" id="extractBtn">🔍 Extract & Analyze</button>
+      <button class="btn btn-primary" id="saveBtn">Save 💾</button>
+    </div>
+
+  </div>
+
+  <!-- RECENT TAB -->
+  <div class="panel recent-panel" id="panel-recent">
+    <div class="search-bar">
+      <input class="search-input" id="searchInput" type="text" placeholder="Search bookmarks…" />
+    </div>
+    <div class="bookmarks-list" id="bookmarksList">
+      <div class="loading-state"><div class="loading-spinner"></div></div>
+    </div>
+  </div>
+
+</div>
+
+<!-- FOOTER -->
+<div class="footer">
+  <span class="footer-text">Quick save: <kbd class="kbd">Alt</kbd>+<kbd class="kbd">B</kbd></span>
+  <a class="footer-link" id="footerDash" href="#">Open App ↗</a>
+</div>
+
+<script src="popup.js"></script>
+</body>
+</html>
