@@ -203,7 +203,7 @@ Return ONLY valid JSON:
     }
   } catch (error) {
     console.error('Gemini analysis error:', (error as Error).message);
-    return { summary: 'AI analysis temporarily unavailable', suggestedCategories: ['Resources'], sentiment: 'neutral', topics: [] };
+    return { summary: '', suggestedCategories: ['Resources'], sentiment: 'neutral', topics: [] };
   }
 }
 

@@ -195,7 +195,7 @@ async function loadRecentBookmarks(search = '') {
       const card = document.createElement('div');
       card.className = 'bm-card';
 
-      const title = bm.aiAnalysis?.position || bm.title || 'Untitled';
+      const title = bm.title || 'Untitled';
       const company = bm.aiAnalysis?.company || '';
       const cats = (bm.categories?.length ? bm.categories : bm.aiAnalysis?.suggestedCategories || []).slice(0, 2);
       const deadline = bm.aiAnalysis?.deadline;

@@ -670,16 +670,14 @@ export function Dashboard() {
         {expandedDescId && (() => {
           const bm = bookmarks.find(b => b.id === expandedDescId);
           if (!bm) return null;
-          const fullText = bm.aiAnalysis?.summary === 'AI analysis temporarily unavailable'
-            ? bm.description
-            : (bm.aiAnalysis?.summary || bm.description);
+          const fullText = bm.description === 'AI analysis temporarily unavailable' ? '' : bm.description;
           const cats = (bm.categories.length > 0 ? bm.categories : (bm.aiAnalysis?.suggestedCategories || []));
           return (
             <Dialog open={true} onOpenChange={() => setExpandedDescId(null)}>
               <DialogContent className="flex flex-col max-h-[85vh] p-0 gap-0 overflow-hidden sm:max-w-2xl">
                 <DialogHeader className="px-6 pt-6 pb-3 flex-shrink-0 border-b">
                   <DialogTitle className="text-base leading-snug pr-4">
-                    {bm.aiAnalysis?.position || bm.title}
+                    {bm.title}
                   </DialogTitle>
                   {(bm.aiAnalysis?.company || bm.aiAnalysis?.deadline) && (
                     <DialogDescription className="text-sm font-medium text-foreground/70 mt-1 flex items-center gap-2 flex-wrap">
@@ -820,7 +818,7 @@ export function Dashboard() {
                              {bookmark.source === 'instagram' && <Instagram className="size-4 text-pink-600 flex-shrink-0" />}
                              {bookmark.source === 'manual' && <BookmarkIcon className="size-4 text-gray-500 flex-shrink-0" />}
                              <span className="font-semibold text-base line-clamp-1 leading-tight break-words">
-                               {bookmark.aiAnalysis?.position || bookmark.title}
+                               {bookmark.title}
                              </span>
                            </div>
                            <span className="text-sm text-muted-foreground font-medium truncate flex items-center gap-2">
@@ -849,9 +847,7 @@ export function Dashboard() {
 
                       {/* Content Summary — expandable per card */}
                       {(() => {
-                        const text = bookmark.aiAnalysis?.summary === 'AI analysis temporarily unavailable'
-                          ? bookmark.description
-                          : (bookmark.aiAnalysis?.summary || bookmark.description);
+                        const text = bookmark.description === 'AI analysis temporarily unavailable' ? '' : bookmark.description;
                         if (!text) return null;
                         const isExpanded = mobileExpandedIds.has(bookmark.id);
                         return (
@@ -949,7 +945,7 @@ export function Dashboard() {
                          onOpenChange={(o) => setOpenDescId(o ? bookmark.id : null)}
                        >
                          <div className="flex items-start justify-between gap-2">
-                           <div className="font-semibold line-clamp-1">{bookmark.aiAnalysis?.position || bookmark.title}</div>
+                           <div className="font-semibold line-clamp-1">{bookmark.title}</div>
                            <CollapsibleTrigger asChild>
                              <Button
                                variant="ghost" size="sm"
@@ -965,7 +961,7 @@ export function Dashboard() {
                          </div>
                          <CollapsibleContent>
                            <div className="text-xs text-muted-foreground mt-2 bg-muted/50 p-2 rounded-md whitespace-pre-wrap break-words max-h-48 overflow-y-auto">
-                             {bookmark.aiAnalysis?.summary === 'AI analysis temporarily unavailable' ? bookmark.description : (bookmark.aiAnalysis?.summary || bookmark.description)}
+                             {bookmark.description === 'AI analysis temporarily unavailable' ? '' : bookmark.description}
                            </div>
                            {/* Full detail link */}
                            <button
